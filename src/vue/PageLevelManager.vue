@@ -92,10 +92,14 @@
   }
 
   function deleteLevel(item) {
+    var name = document.createElement('span');
+    name.textContent = item.level.name; // Escapes the typed name, since the popup text is HTML
+    var target = item.level.name ? '"' + name.innerHTML + '"' : 'this level';
+
     // Dispatch new popup from event
     window.dispatchEvent(new CustomEvent('openPopup', {
       detail: {
-        text: 'Are you sure you want to <em>delete</em> this level?',
+        text: 'Are you sure you want to <em>delete</em> ' + target + '?',
         inputs: [
           { value: 'Yes', type: 'button', callback: function() {
             var index = items.value.indexOf(item);

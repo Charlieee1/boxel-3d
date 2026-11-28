@@ -16,7 +16,6 @@
 - Better keybinds
 
 # Settings
-- Move level editor settings to own tab
 - External resources
   - Level packs
   - Skins
@@ -36,7 +35,6 @@
 - Gravity preservation glitch working for campaign levels
 - Allow jumping by clicking instantly after closing textbox
 - Separate level packs in carousel
-- Send short skin urls to other players in multiplayer
 - Playing all songs instead of just one
 - Add other mods into the game
 - Add mod hooks
