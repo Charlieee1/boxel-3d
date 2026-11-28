@@ -9,6 +9,7 @@
   const zoomDisabled = ref(false);
   const isDebugValid = ref(false);
   const isZoomValid = ref(false);
+  const isJumpIndicatorValid = ref(false);
 
   function onChange(...args) {
     // Emit event to parent component
@@ -25,12 +26,14 @@
   function onSettingsOpened() {
     isDebugValid.value = app.isDebugValid();
     isZoomValid.value = app.isZoomValid();
+    isJumpIndicatorValid.value = app.isJumpIndicatorValid();
     zoomDisabled.value = app.level.zoom !== undefined;
   }
 
   function onSettingsClosed() {
     isDebugValid.value = true;
     isZoomValid.value = true;
+    isJumpIndicatorValid.value = true;
     zoomDisabled.value = false;
   }
 
@@ -86,6 +89,10 @@
         <label for="backgroundMotion">{{ i18n.t('settings.graphics.background_motion') }}</label>
       </div>
       <div class="option">
+        <input type="checkbox" id="themeOldBackgrounds" data-setting="theme.oldBackgrounds" :checked="settings.theme.oldBackgrounds == true" @change="$emit('updateSettings', $event)">
+        <label for="themeOldBackgrounds">{{ i18n.t('settings.general.old_backgrounds') }}</label>
+      </div>
+      <div class="option">
         <label for="zoom">
           <span v-if="!isZoomValid" class="material-symbols-rounded" :data-title="i18n.t('settings.graphics.zoom_badge')">verified_off</span>
           <span v-if="zoomDisabled" class="material-symbols-rounded" :data-title="i18n.t('settings.graphics.zoom_disabled')">lock</span>
@@ -95,6 +102,19 @@
       <div class="option">
         <input type="range" id="zoom" data-setting="invalidatingSettings.zoom" min="80" max="1000" step="20" :value="settings.invalidatingSettings.zoom" :disabled="zoomDisabled" @input="onChange('updateSettings', $event)">
         <label for="zoom">{{ (settings.invalidatingSettings.zoom) }}</label>
+      </div>
+      <div class="option">
+        <label for="deathParticleColor">{{ i18n.t('settings.general.death_particle_color') }}</label>
+      </div>
+      <div class="option">
+        <input type="color" id="deathParticleColor" data-setting="general.deathParticleColour" :value="settings.general.deathParticleColour" @change="$emit('updateSettings', $event)">
+      </div>
+      <div class="option">
+        <input type="checkbox" id="showJumpIndicator" data-setting="invalidatingSettings.jumpIndicator" :checked="settings.invalidatingSettings.jumpIndicator == true" @change="onChange('updateSettings', $event)">
+        <label for="showJumpIndicator">
+          <span v-if="!isJumpIndicatorValid" class="material-symbols-rounded" :data-title="i18n.t('settings.general.jump_indicator_badge')">verified_off</span>
+          <span>{{ i18n.t('settings.general.show_jump_indicator') }}</span>
+        </label>
       </div>
     </div>
     <div class="group">

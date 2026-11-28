@@ -162,6 +162,9 @@
       "select_language": "Sélectionner la Langue",
       "title": "Langue"
     },
+    "level_editor": {
+      "title": "Éditeur de niveaux"
+    },
     "mods": {
       "clipboard": "Clipboard",
       "download_instructions": "Copier des mods de sites fiables et garder-les dans le clipboard pour plus tard.",

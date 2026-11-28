@@ -15,9 +15,9 @@
       <label>{{ i18n.t('settings.audio.title') }}</label>
       <span class="material-symbols-rounded">volume_up</span>
     </div>
-    <div class="tab" :class="{ 'selected': tab == 'controls' }" @click="$emit('changeTab', 'controls');">
-      <label>{{ i18n.t('settings.controls.title') }}</label>
-      <span class="material-symbols-rounded">gamepad</span>
+    <div class="tab" :class="{ 'selected': tab == 'levelEditor' }" @click="$emit('changeTab', 'levelEditor');">
+      <label>{{ i18n.t('settings.level_editor.title') }}</label>
+      <span class="material-symbols-rounded">construction</span>
     </div>
     <div class="tab" :class="{ 'selected': tab == 'graphics' }" @click="$emit('changeTab', 'graphics');">
       <label>{{ i18n.t('settings.graphics.title') }}</label>

@@ -162,6 +162,9 @@
       "select_language": "भाषा चुनें",
       "title": "भाषा"
     },
+    "level_editor": {
+      "title": "लेवल एडिटर"
+    },
     "mods": {
       "clipboard": "क्लिपबोर्ड",
       "download_instructions": "ट्रस्टेड वेबसाइट्स से मॉड्स कॉपी करके क्लिपबोर्ड में पेस्ट करें।",

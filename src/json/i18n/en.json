@@ -185,6 +185,9 @@
       "select_language": "Select Language",
       "title": "Language"
     },
+    "level_editor": {
+      "title": "Level Editor"
+    },
     "mods": {
       "clipboard": "Clipboard",
       "download_instructions": "Copy mods from trusted websites and paste them in the clipboard for later.",

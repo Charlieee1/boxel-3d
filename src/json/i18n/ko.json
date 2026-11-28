@@ -162,6 +162,9 @@
       "select_language": "언어",
       "title": "언어"
     },
+    "level_editor": {
+      "title": "레벨 메이커"
+    },
     "mods": {
       "clipboard": "클립보드",
       "download_instructions": "모드를 복사하고 클립보드에 붙여넣으세요.  .",

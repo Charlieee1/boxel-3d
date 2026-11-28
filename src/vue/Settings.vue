@@ -6,7 +6,7 @@
   import SettingsPanelGraphics from './SettingsPanelGraphics.vue';
   import SettingsPanelTheme from './SettingsPanelTheme.vue';
   import SettingsPanelMultiplayer from './SettingsPanelMultiplayer.vue';
-  import SettingsPanelControls from './SettingsPanelControls.vue';
+  import SettingsPanelLevelEditor from './SettingsPanelLevelEditor.vue';
   import SettingsPanelAudio from './SettingsPanelAudio.vue';
   import SettingsPanelData from './SettingsPanelData.vue';
   import SettingsPanelLanguage from './SettingsPanelLanguage.vue';
@@ -154,7 +154,7 @@
           <SettingsPanelAudio :settings="settings" v-show="tab == 'audio'" @updateSettings="updateSettings" />
           <SettingsPanelGraphics :settings="settings" v-show="tab == 'graphics'" @updateSettings="updateSettings" />
           <SettingsPanelTheme :settings="settings" v-show="tab == 'theme'" @updateSettings="updateSettings" />
-          <SettingsPanelControls :settings="settings" v-show="tab == 'controls'" @updateSettings="updateSettings" />
+          <SettingsPanelLevelEditor :settings="settings" v-show="tab == 'levelEditor'" @updateSettings="updateSettings" />
           <SettingsPanelMultiplayer :settings="settings" v-show="tab == 'multiplayer'" @updateSettings="updateSettings" />
           <SettingsPanelData :settings="settings" v-show="tab == 'data'" @updateSettings="updateSettings" />
           <SettingsPanelLanguage :settings="settings" v-show="tab == 'language'" @updateSettings="updateSettings" />

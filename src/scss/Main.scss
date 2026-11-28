@@ -507,6 +507,8 @@
 
         .tabs {
           width: 8em;
+
+          .tab label { white-space: nowrap; } // Long names widen their tab leftwards instead of wrapping
         }
 
         .content {
