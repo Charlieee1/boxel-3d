@@ -44,6 +44,7 @@ class Reset extends Cube {
 
   setResetConfigOrigin(config) {
     this.resetConfigOrigin = { ...config };
+    this.markEdited();
   }
 
   getResetConfig() {

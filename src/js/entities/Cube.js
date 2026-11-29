@@ -128,6 +128,7 @@ class Cube extends Mesh {
     this.color = color; // Update last color
     this.shapes.setColors(color, updateOrigin);
     if (updateOrigin == false) this.hasTemporaryLook = true; // deselectLevel() restores it
+    else this.markEdited();
   }
 
   setOpacity(value, updateOrigin = true) {
@@ -165,6 +166,7 @@ class Cube extends Mesh {
 
   setOpacityOrigin(opacity) {
     this.opacityOrigin = opacity;
+    this.markEdited();
   }
 
   getOpacity() {
@@ -186,6 +188,7 @@ class Cube extends Mesh {
 
   setDeathBlockOrigin(isDeathBlock) {
     this.isDeathBlockOrigin = isDeathBlock;
+    this.markEdited();
   }
 
   getDeathBlock() {
@@ -225,6 +228,7 @@ class Cube extends Mesh {
     this.positionOrigin.x = position.x;
     this.positionOrigin.y = position.y;
     this.positionOrigin.z = position.z;
+    this.markEdited();
   }
 
   getPosition() {
@@ -262,6 +266,7 @@ class Cube extends Mesh {
 
   setRotationOrigin(angle) {
     this.rotationOrigin = angle;
+    this.markEdited();
   }
 
   getRotation(format = 'radians') {
@@ -336,6 +341,7 @@ class Cube extends Mesh {
     this.scaleOrigin.x = scale.x;
     this.scaleOrigin.y = scale.y;
     this.scaleOrigin.z = scale.z;
+    this.markEdited();
   }
 
   setForceDirection(force = { x: 0, y: 0 }, updateOrigin = true) {
@@ -506,6 +512,7 @@ class Cube extends Mesh {
 
   setStaticOrigin(isStatic) {
     this.isStaticOrigin = isStatic;
+    this.markEdited();
   }
 
   toggleStatic() {
@@ -526,6 +533,7 @@ class Cube extends Mesh {
 
   setFrictionOrigin(friction) {
     this.frictionOrigin = parseFloat(friction);
+    this.markEdited();
   }
 
   getFriction() {
@@ -561,7 +569,10 @@ class Cube extends Mesh {
   }
 
   setText(text) {
-    if (this.textEnabled === true && text != null) this.text = text;
+    if (this.textEnabled === true && text != null) {
+      this.text = text;
+      this.markEdited();
+    }
   }
 
   getText() { return this.text; }
@@ -636,6 +647,11 @@ class Cube extends Mesh {
   // Tells the level a gameplay change was made, so its next reset restores this object
   markModified() {
     if (this.parent && this.parent.isLevel === true) this.parent.markModified(this);
+  }
+
+  // Tells level history an edit was made, so its next save exports this object again (gameplay changes never call this)
+  markEdited() {
+    this.historyStale = true;
   }
 
   freeze(state = true) {

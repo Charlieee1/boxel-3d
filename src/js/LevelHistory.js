@@ -57,11 +57,13 @@ class LevelHistory {
     }
   }
 
-  // Exported data of an object, the same copy as last time when it hasn't changed, so entries share it
-  getObjectData(object) {
+  // Exported data of an object, the same copy as last time unless an edit changed it (see Cube.markEdited), so entries share it
+  getObjectData(object, isFresh = false) {
+    if (isFresh == false && object.historyData != null && object.historyStale !== true) return object.historyData; // Gameplay moves aren't edits
     var data = object.toJSON();
     if (object.historyData != null && isSameData(object.historyData, data)) data = object.historyData;
     else object.historyData = data;
+    object.historyStale = false;
     if (object.sourceData != null && object.sourceData !== data && isSameData(object.sourceData, data)) object.sourceData = data; // Lets the loaded file's copy go
     return data;
   }
@@ -95,7 +97,7 @@ class LevelHistory {
     var reusable = new Map(); // Object data -> kept objects exported as it
     level.children.forEach(object => {
       if (object.type != "Mesh" || !level.isAsBuilt(object)) return; // Moving, edited or played-with blocks are rebuilt like before
-      var data = this.getObjectData(object);
+      var data = this.getObjectData(object, true); // Fresh export, so an unsaved change still forces a rebuild
       if (!isSameData(object.sourceData, data)) return;
       if (!reusable.has(data)) reusable.set(data, []);
       reusable.get(data).push(object);
@@ -113,6 +115,7 @@ class LevelHistory {
       }
       else object = level.createObjectFromJSON(data);
       object.historyData = data;
+      object.historyStale = false; // Building it from data ran the origin setters
       var index = object === app.player ? objects.indexOf(object) : -1;
       if (index >= 0) objects.splice(index, 1); // A second player entry moves it, as add() does
       objects.push(object);

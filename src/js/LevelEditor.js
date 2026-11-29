@@ -2699,6 +2699,7 @@ class LevelEditor {
       else return;
 
       changed = true;
+      obj.markEdited(); // Origin was written directly, not through a setter
       this.updateObjectPhysicsState(obj);
       obj.updateMatrixWorld();
       window.dispatchEvent(new CustomEvent('objectChange', { detail: obj }));
