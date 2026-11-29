@@ -169,6 +169,7 @@
       "auto_rotate": "Auto Rotate",
       "background_motion": "Background Motion",
       "camera": "Camera",
+      "clean_thumbnails": "Clean Thumbnails",
       "debug_mode": "Debug Mode",
       "debug_badge": "Verified badge requires debug disabled",
       "developer_tools": "Developer Tools",

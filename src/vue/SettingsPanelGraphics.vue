@@ -78,7 +78,7 @@
 
     <div class="group">
       <div class="option">
-        <label for="cameraRotation">{{ i18n.t('settings.graphics.camera') }}</label>
+        <label for="cameraRotation">{{ i18n.t('settings.general.title') }}</label>
       </div>
       <div class="option">
         <input type="checkbox" id="cameraRotation" data-setting="graphics.cameraRotation" :checked="settings.graphics.cameraRotation == true" @change="onChange('updateSettings', $event)">
@@ -91,6 +91,10 @@
       <div class="option">
         <input type="checkbox" id="themeOldBackgrounds" data-setting="theme.oldBackgrounds" :checked="settings.theme.oldBackgrounds == true" @change="$emit('updateSettings', $event)">
         <label for="themeOldBackgrounds">{{ i18n.t('settings.general.old_backgrounds') }}</label>
+      </div>
+      <div class="option">
+        <input type="checkbox" id="cleanThumbnails" data-setting="graphics.cleanThumbnails" :checked="settings.graphics.cleanThumbnails == true" @change="onChange('updateSettings', $event)">
+        <label for="cleanThumbnails">{{ i18n.t('settings.graphics.clean_thumbnails') }}</label>
       </div>
       <div class="option">
         <label for="zoom">
@@ -109,13 +113,6 @@
       <div class="option">
         <input type="color" id="deathParticleColor" data-setting="general.deathParticleColour" :value="settings.general.deathParticleColour" @change="$emit('updateSettings', $event)">
       </div>
-      <div class="option">
-        <input type="checkbox" id="showJumpIndicator" data-setting="invalidatingSettings.jumpIndicator" :checked="settings.invalidatingSettings.jumpIndicator == true" @change="onChange('updateSettings', $event)">
-        <label for="showJumpIndicator">
-          <span v-if="!isJumpIndicatorValid" class="material-symbols-rounded" :data-title="i18n.t('settings.general.jump_indicator_badge')">verified_off</span>
-          <span>{{ i18n.t('settings.general.show_jump_indicator') }}</span>
-        </label>
-      </div>
     </div>
     <div class="group">
       <div class="option">
@@ -130,6 +127,13 @@
         <label for="debug">
           <span v-if="!isDebugValid" class="material-symbols-rounded" :data-title="i18n.t('settings.graphics.debug_badge')">verified_off</span>
           <span>{{ i18n.t('settings.graphics.debug_mode') }}</span>
+        </label>
+      </div>
+      <div class="option">
+        <input type="checkbox" id="showJumpIndicator" data-setting="invalidatingSettings.jumpIndicator" :checked="settings.invalidatingSettings.jumpIndicator == true" @change="onChange('updateSettings', $event)">
+        <label for="showJumpIndicator">
+          <span v-if="!isJumpIndicatorValid" class="material-symbols-rounded" :data-title="i18n.t('settings.general.jump_indicator_badge')">verified_off</span>
+          <span>{{ i18n.t('settings.general.show_jump_indicator') }}</span>
         </label>
       </div>
     </div>

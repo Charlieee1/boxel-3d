@@ -565,7 +565,7 @@ class Player extends Cube {
     app.assets.audio.play('teleport');
   }
 
-  addTexture(skin) {
+  addTexture(skin, onLoad) {
     // Check if skin URL exists
     if (skin.url) {
       // Load texture using url
@@ -582,6 +582,7 @@ class Player extends Cube {
           this.skin.url = skin.url;
           this.add(this.skin);
           this.updateMatrixWorld(); // Compute world matrix for new skin child
+          if (onLoad) onLoad();
         }.bind(this),
         undefined,
         function(err) {

@@ -221,6 +221,17 @@ class StorageManager {
   }
 
   saveThumbnail(key) {
+    // Clean thumbnails: swap to the default skin for the screenshot, then restore
+    var skin = app.player.skin;
+    var cleanUrl = './png/pink.png';
+    if (app.storage.readSettings().graphics.cleanThumbnails == true && skin && skin.url && skin.url != cleanUrl) {
+      app.player.addTexture({ url: cleanUrl }, () => {
+        app.storage.setThumbnails([[key, app.storage.screenshot({ width: 200, height: 200, zoom: 1 })]]);
+        app.player.addTexture({ url: skin.url });
+      });
+      return;
+    }
+
     // Store screenshot
     var screenshot = app.storage.screenshot({ width: 200, height: 200, zoom: 1 });
     app.storage.setThumbnails([[key, screenshot]]); // Mods call this unbound, so use app.storage instead of this
@@ -309,6 +320,7 @@ class StorageManager {
       graphics: {
         backgroundMotion: true,
         cameraRotation: true,
+        cleanThumbnails: false,
         quality: 10,
         scale: 1,
         stats: false,

@@ -18,8 +18,9 @@ v2.9.4-m1.3.0
 - Improved level delete message
 - Added multi-layer physics
 - Improved level editor keybinds
-- Added command palette to levle editor
+- Added command palette to level editor
 - Added keybinds
+- Added clean thumbnails setting
 
 v2.9.4-m1.2.4
 - Re-enabled checkpoint glitch

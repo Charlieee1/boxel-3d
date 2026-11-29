@@ -19,7 +19,6 @@
   - Skins
 - Deterministic mode fine-control settings
 - Cap FPS to 60 (disable interpolation)
-- Clean thumbnails setting
 
 # QOL
 - Lines from teleport blocks to destinations
