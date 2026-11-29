@@ -1495,8 +1495,8 @@
 
     .text-overlay {
       position: absolute;
-      // Flush against the top bar's bottom edge (2em icon height + 0.25em * 2 .col padding) and the screen's right edge
-      top: calc(1.5em + 0.5em);
+      // Lives inside .row.top, so 100% is flush with the top bar's bottom edge whatever its height
+      top: 100%;
       right: 0;
       padding: 0.35em;
       font-family: 'Comfortaa-Bold';

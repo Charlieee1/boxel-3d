@@ -10,7 +10,6 @@
 - Level editor guide
 - Proper intangible objects
 - Automatically reset (restart) level when making modifications
-- Drawing mode (like thin build but each block is placed on each (every 5th?) mouse movement)
 - Better platformer friction
 
 # Settings

@@ -48,6 +48,7 @@ export const KEYBIND_ACTIONS = [
   { id: 'editorCommandPalette', section: 'editor', label: 'Command Palette', defaults: ['KeyP', null] },
   { id: 'editorToggleFastBuild', section: 'editor', label: 'Toggle Fast Build: Full', defaults: [null, null], palette: true, shorthand: 'fd' },
   { id: 'editorToggleThinBuild', section: 'editor', label: 'Toggle Fast Build: Thin', defaults: [null, null], palette: true, shorthand: 'tn' },
+  { id: 'editorToggleDrawBuild', section: 'editor', label: 'Toggle Fast Build: Draw', defaults: [null, null], palette: true, shorthand: 'dw' },
   { id: 'editorToggleHoverPreview', section: 'editor', label: 'Toggle Hover Preview', defaults: [null, null], palette: true, shorthand: 'hp' },
   { id: 'editorCutOut', section: 'editor', label: 'Cut Out', defaults: [null, null], palette: true, shorthand: 'co' },
   { id: 'editorChain', section: 'editor', label: 'Chain', defaults: [null, null], palette: true, shorthand: 'ch' }

@@ -82,6 +82,7 @@
     editorCommandPalette: () => commandPaletteVisible.value = true,
     editorToggleFastBuild: () => app.levelEditor.toggleFastBuild(),
     editorToggleThinBuild: () => app.levelEditor.toggleThinBuild(),
+    editorToggleDrawBuild: () => app.levelEditor.toggleDrawBuild(),
     editorToggleHoverPreview: () => app.levelEditor.toggleHoverPreview(),
     editorCutOut: () => app.levelEditor.enterCutOutMode(),
     editorChain: () => app.levelEditor.armChainMode()
@@ -161,6 +162,7 @@
     'multiselect': 'Multiselect',
     'fast-build': 'Fast Build',
     'thin-build': 'Thin Build',
+    'draw-build': 'Draw Build',
     'cut-out': 'Cut Out',
     'set-pivot': 'Set Pivot'
   };
@@ -955,6 +957,7 @@
         <a class="item last" :class="{ selected: levelPropertiesPopupVisible == true }" @click="levelPropertiesPopupVisible = !levelPropertiesPopupVisible" title="Level Properties"><ThemedIcon src="./svg/control.svg" /></a>
         <ButtonSettings class="item" />
       </div>
+      <div class="text-overlay" ref="textOverlay"></div>
     </div>
     <div class="row left" v-if="drawMode == 'draw' && objectTypeVisible == true">
       <div class="col object-type">
@@ -1027,7 +1030,6 @@
         </div>
       </div>
     </div>
-    <div class="text-overlay" ref="textOverlay"></div>
     <FancyPopup v-model="blockTypePickerVisible" :on-close="closeBlockTypePicker">
       <div class="grid" @mouseleave="hoverBlockType(null)">
         <div

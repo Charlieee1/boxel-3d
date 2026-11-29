@@ -192,6 +192,7 @@ class LevelEditor {
     if (this.dragMove.enabled) this.dragMoveDown(e);
     else if (this.isMultiselectSelectionStage()) this.multiselectPointerDown(e);
     else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerDown(e);
+    else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerDown(e);
     this.updateRender();
   }
 
@@ -206,6 +207,7 @@ class LevelEditor {
     if (this.isMultiselectSelectionStage()) this.multiselectPointerMove(e);
     else if (this.exclusiveAction?.name === 'fast-build') this.fastBuildPointerMove(e);
     else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerMove(e);
+    else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerMove(e);
 
     // Restore orbit camera speeds once the drag passes the click threshold.
     if (this.isSnapped() == false) {
@@ -222,17 +224,19 @@ class LevelEditor {
     else if (this.isMultiselectSelectionStage()) this.multiselectPointerUp(e);
     else if (this.exclusiveAction?.name === 'fast-build') this.fastBuildPointerUp(e);
     else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerUp(e);
+    else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerUp(e);
     else if (this.exclusiveAction?.name === 'cut-out') this.cutOutPointerUp(e);
     else if (this.exclusiveAction?.name === 'set-pivot') this.resolveCustomPivotClick(e);
     else if (this.isChainAnchorStage()) this.chainAnchorPointerUp(e);
     this.updateRender();
   }
 
-  // Whether an editor mode (drag-move, fast/thin build, multiselect marquee/refine/anchor, cut-out, set-pivot) suppresses vanilla clicking; transform stage is not suppressed.
+  // Whether an editor mode (drag-move, fast/thin/draw build, multiselect marquee/refine/anchor, cut-out, set-pivot) suppresses vanilla clicking; transform stage is not suppressed.
   isVanillaClickingSuppressed() {
     return this.dragMove.enabled
       || this.exclusiveAction?.name === 'fast-build'
       || this.exclusiveAction?.name === 'thin-build'
+      || this.exclusiveAction?.name === 'draw-build'
       || this.exclusiveAction?.name === 'cut-out'
       || this.exclusiveAction?.name === 'set-pivot'
       || this.isChainAnchorStage()
@@ -549,7 +553,12 @@ class LevelEditor {
 
     var raw = app.mouse.getPositionOnPlane(e, this.currentZ);
     if (raw == null) return;
-    var origin = action.origin;
+    var end = this.thinStripEnd(action.origin, raw, action.block);
+    this.setThinStrip(action.block, action.origin, end);
+  }
+
+  // Snapped far end of a thin strip dragged from `origin` to the raw cursor point; `exclude` is the strip itself.
+  thinStripEnd(origin, raw, exclude) {
     var endX, endY;
 
     if (this.snapMode !== 'normal') {
@@ -557,14 +566,20 @@ class LevelEditor {
       // own far end (the end actually being dragged) against other blocks' vertices/end-centres.
       endX = raw.x;
       endY = raw.y;
-      var delta = this.closestTypedFarEndSnap(origin.x, origin.y, endX, endY, this.currentZ, app.BOX_SIZE, action.block);
+      var delta = this.closestTypedFarEndSnap(origin.x, origin.y, endX, endY, this.currentZ, app.BOX_SIZE, exclude);
       if (delta) { endX += delta.x; endY += delta.y; }
     }
     else {
       endX = app.mouse.snapToValue(raw.x, app.mouse.snap);
       endY = app.mouse.snapToValue(raw.y, app.mouse.snap);
     }
+    return { x: endX, y: endY };
+  }
 
+  // Shapes `block` into a 1-block-wide strip from `origin` to `end` at the current Z.
+  setThinStrip(block, origin, end) {
+    var endX = end.x;
+    var endY = end.y;
     var length = Math.hypot(endX - origin.x, endY - origin.y);
     var angle = Math.atan2(endY - origin.y, endX - origin.x);
     // Never collapse to a zero-length block; under vertex snap, honor a short-but-real snapped length (grid-snap floor would override a valid nearby vertex match).
@@ -573,14 +588,14 @@ class LevelEditor {
     endX = origin.x + Math.cos(angle) * length;
     endY = origin.y + Math.sin(angle) * length;
 
-    app.level.setObjectProperties(action.block, {
+    app.level.setObjectProperties(block, {
       position: { x: 0.5 * (origin.x + endX), y: 0.5 * (origin.y + endY), z: this.currentZ },
       rotation: { x: 0, y: 0, z: angle },
       scale: { x: length, y: app.BOX_SIZE, z: app.BOX_SIZE }
     });
 
-    action.block.updateMatrixWorld();
-    action.block.updateHelper();
+    block.updateMatrixWorld();
+    block.updateHelper();
   }
 
   thinBuildPointerUp(e) {
@@ -591,6 +606,88 @@ class LevelEditor {
     // Finalize this block (one history entry per completed block) and start the next one.
     app.levelHistory.save('Added ' + action.block.getClass());
     action.block = null;
+    action.origin = null;
+  }
+
+  // Draw build: right-drag lays thin-build strips between the cursor positions sampled every 5th pointer move, one history entry per stroke.
+  toggleDrawBuild() {
+    if (this.exclusiveAction?.name === 'draw-build') {
+      this.endDrawBuild();
+      return;
+    }
+    if (this.canPerformEditorAction() == false) return;
+
+    var action = this.startExclusiveAction('draw-build', {
+      confirm: function() {}, // "C" does nothing during draw build
+      cancel: () => this.endDrawBuild()
+    });
+    action.blocks = null; // strips placed by the current stroke, null when not drawing
+    action.moves = 0;
+    action.origin = null; // where the next strip starts (the previous strip's far end)
+    this.setOrbitRightEnabled(false); // right-drag draws; left/middle/wheel still orbit (pan/zoom, no rotate)
+  }
+
+  endDrawBuild() {
+    // Discard an unfinished stroke (its strips aren't in history yet)
+    this.exclusiveAction?.blocks?.forEach(block => app.level.removeObject(block, true));
+    this.setOrbitRightEnabled(true);
+    this.endExclusiveAction();
+  }
+
+  // Lays one strip from the stroke's last point to the cursor, skipped if the snapped end hasn't moved.
+  drawBuildSegment(e) {
+    var action = this.exclusiveAction;
+    var raw = app.mouse.getPositionOnPlane(e, this.currentZ);
+    if (raw == null) return;
+    var origin = action.origin;
+    var end = this.thinStripEnd(origin, raw, null);
+    if (end.x == origin.x && end.y == origin.y) return;
+
+    var type = this.selectedObjectType;
+    var block = app.level.entityFactory.createObject(type);
+    app.level.setObjectProperties(block, {
+      class: type,
+      isStatic: true,
+      position: { x: origin.x, y: origin.y, z: this.currentZ },
+      rotation: { x: 0, y: 0, z: 0 },
+      scale: { x: app.BOX_SIZE, y: app.BOX_SIZE, z: app.BOX_SIZE }
+    });
+    app.level.addObject(block);
+    this.setThinStrip(block, origin, end);
+
+    action.blocks.push(block);
+    action.origin = end;
+  }
+
+  drawBuildPointerDown(e) {
+    if (e.button !== 2) return; // only the right button draws; left/middle still orbit
+    var action = this.exclusiveAction;
+    if (action.blocks != null) return; // already mid-stroke
+
+    var raw = app.mouse.getPositionOnPlane(e, this.currentZ);
+    if (raw == null) return;
+    action.origin = this.snapPoint({ x: raw.x, y: raw.y, z: this.currentZ }, null);
+    action.blocks = [];
+    action.moves = 0;
+  }
+
+  drawBuildPointerMove(e) {
+    var action = this.exclusiveAction;
+    if (action.blocks == null) return; // not drawing
+
+    action.moves++;
+    if (action.moves % 5 == 0) this.drawBuildSegment(e);
+  }
+
+  drawBuildPointerUp(e) {
+    if (e.button !== 2) return;
+    var action = this.exclusiveAction;
+    if (action.blocks == null) return;
+
+    // Close the stroke at the release point, then save it as one history entry.
+    this.drawBuildSegment(e);
+    if (action.blocks.length > 0) app.levelHistory.save('Added ' + action.blocks[0].getClass());
+    action.blocks = null;
     action.origin = null;
   }
 
