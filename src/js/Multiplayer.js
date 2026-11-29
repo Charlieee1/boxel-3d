@@ -2,6 +2,7 @@ import { Group } from 'three';
 import { Player } from './entities/Player.js';
 import { Group as Tweens, Tween } from '@tweenjs/tween.js'
 import { Text } from './Text.js';
+import { convertSkinUrl } from './BackwardsCompatibility.js';
 
 /*
   The Multiplayer class manages the 3D object states
@@ -242,8 +243,9 @@ class Multiplayer {
       player.level = data.level;
 
       // Update player skin
-      if (player.skin.url != data.skin) {
-        player.addTexture({ url: data.skin});
+      var skinUrl = convertSkinUrl(data.skin);
+      if (player.skin.url != skinUrl) {
+        player.addTexture({ url: skinUrl });
       }
 
       // Show/hide player if the level is the same as local level

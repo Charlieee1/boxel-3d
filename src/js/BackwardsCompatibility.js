@@ -38,6 +38,21 @@ function setPath(object, path, value) {
   if (object[last] === undefined) object[last] = value; // Never overwrite an already-converted value
 }
 
+// Skins before v2.2.3 lived under img/png/skins/, older multiplayer clients still send those paths
+function convertSkinUrl(url) {
+  return typeof url == 'string' ? url.replace('img/png/skins/', './png/') : url;
+}
+
+// Scores before millisecond timing were "seconds:centiseconds", now "seconds.milliseconds" (same digits)
+function convertScore(score) {
+  return (typeof score == 'string' && score.indexOf(':') >= 0) ? score.replace(/:/g, '.') + '0' : score;
+}
+
+// Same 6-digit hex friend code the settings generate
+function generatePeerId() {
+  return (Math.random() * 0xFFFFFF << 0).toString(16).padStart(6, '0');
+}
+
 function convertSettings(settings) {
   if (settings.theme != null && typeof settings.theme !== 'object') delete settings.theme; // Very old saves stored the preset name here
 
@@ -61,6 +76,9 @@ function convertSettings(settings) {
 
     delete settings[key];
   });
+
+  if (settings.general?.skin?.url) settings.general.skin.url = convertSkinUrl(settings.general.skin.url);
+  if (typeof settings.multiplayer?.peer == 'string' && settings.multiplayer.peer.length > 6) settings.multiplayer.peer = generatePeerId(); // Old long peer ids, friend codes are 6 digits now
   return settings;
 }
 
@@ -75,11 +93,25 @@ function convertStoredSettings() {
   }
 }
 
+function convertStoredScores() {
+  try {
+    var stored = localStorage.getItem('scores');
+    if (stored == null) return;
+    var scores = JSON.parse(stored);
+    Object.keys(scores).forEach(key => scores[key] = convertScore(scores[key]));
+    localStorage.setItem('scores', JSON.stringify(scores));
+  }
+  catch (err) {
+    console.error(err);
+  }
+}
+
 function runBackwardsCompatibility() {
   convertStoredSettings();
   convertStoredLevels();
+  convertStoredScores();
 }
 
 runBackwardsCompatibility();
 
-export { runBackwardsCompatibility, convertSettings };
+export { runBackwardsCompatibility, convertSettings, convertSkinUrl };

@@ -568,9 +568,6 @@ class Player extends Cube {
   addTexture(skin) {
     // Check if skin URL exists
     if (skin.url) {
-      // Fix public path (v2.2.3+)
-      skin.url = skin.url.replace('img/png/skins/', './png/');
-
       // Load texture using url
       var loader = new TextureLoader();
       loader.load(skin.url, 

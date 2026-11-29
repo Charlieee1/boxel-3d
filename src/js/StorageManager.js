@@ -195,7 +195,6 @@ class StorageManager {
 
     // Update old score if it exists
     if (data != null) {
-      if (data.indexOf(':') >= 0) data += '0'; // Resolve deprecated ##:##
       oldScore = parseInt(data.replace(/[^\d]/g, ''));
     }
 
@@ -352,9 +351,6 @@ class StorageManager {
 
     // Check if new child settings are null by looping through default
     this.fillMissingSettings(settings, defaultSettings);
-
-    // Reformat old settings
-    if (settings.multiplayer.peer.length > 6) settings.multiplayer.peer = this.generateHex('');
 
     // Return settings object
     return settings;

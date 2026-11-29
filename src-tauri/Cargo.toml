@@ -1,6 +1,6 @@
 [package]
 name = "boxel-3d"
-version = "1.0.0"
+version = "1.2.4"
 description = "Boxel 3D desktop app"
 authors = ["Jacob DeBenedetto"]
 edition = "2021"
