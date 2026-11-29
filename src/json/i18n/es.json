@@ -61,8 +61,7 @@
     "button": {
       "discord": "Discord",
       "exit": "Salir a la página de inicio (ESC)",
-      "play": "Jugar",
-      "random": "Nivel aleatorio"
+      "play": "Jugar"
     },
     "title": "Jugar"
   },

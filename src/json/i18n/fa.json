@@ -61,8 +61,7 @@
     "button": {
       "discord": "Discord",
       "exit": "رفتن به خانه (ESC)",
-      "play": "بازی",
-      "random": "مرحله تصادفی"
+      "play": "بازی"
     },
     "title": "بازی"
   },
