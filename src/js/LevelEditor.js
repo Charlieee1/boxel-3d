@@ -1614,7 +1614,7 @@ class LevelEditor {
       return;
     }
 
-    const isPlayerSelected = app.selectedObject.getClass() == 'player';
+    const isPlayerSelected = app.selectedObject?.getClass() == 'player';
     if (app.selectedObject && !isPlayerSelected) {
       // Update object select state before duplication
       app.selectedObject.select(false);

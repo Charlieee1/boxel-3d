@@ -35,13 +35,33 @@
   const hoveredBlockType = ref(null);
   const commandPaletteVisible = ref(false);
 
-  // "P" command palette entries: editor actions that have no keybind of their own
+  // Simulates a key press through the editor's own key handlers, so palette entries behave exactly like their keybind
+  function pressKey(code, { ctrlKey = false, shiftKey = false } = {}) {
+    var e = { code, ctrlKey, shiftKey, metaKey: false, repeat: false, preventDefault() {} };
+    keydown(e);
+    keyup(e);
+  }
+
+  // "P" command palette entries; `shorthand` is an exact search that always ranks that entry first
   const PALETTE_COMMANDS = [
-    { label: 'Fast Build', action: () => app.levelEditor.toggleFastBuild() },
-    { label: 'Thin Build', action: () => app.levelEditor.toggleThinBuild() },
-    { label: 'Hover Preview', action: () => app.levelEditor.toggleHoverPreview() },
-    { label: 'Cut Out', action: () => app.levelEditor.enterCutOutMode() },
-    { label: 'Chain', action: () => app.levelEditor.armChainMode() }
+    { label: 'Toggle Fast Build', shorthand: 'fd', action: () => app.levelEditor.toggleFastBuild() },
+    { label: 'Toggle Thin Build', shorthand: 'tn', action: () => app.levelEditor.toggleThinBuild() },
+    { label: 'Toggle Hover Preview', shorthand: 'hp', action: () => app.levelEditor.toggleHoverPreview() },
+    { label: 'Cut Out', shorthand: 'co', action: () => app.levelEditor.enterCutOutMode() },
+    { label: 'Chain', shorthand: 'ch', action: () => app.levelEditor.armChainMode() },
+    // Actions that also have a keybind
+    { label: 'Move to Current Z', action: () => pressKey('Digit0') },
+    { label: 'Duplicate', action: () => pressKey('KeyD') },
+    { label: 'Toggle Intangibility', action: () => pressKey('KeyK') },
+    { label: 'Toggle Multiselect', action: () => pressKey('KeyM') },
+    { label: 'Flip Left-Right', action: () => { pressKey('KeyB'); pressKey('KeyB'); } },
+    { label: 'Flip Front-Back', action: () => { pressKey('KeyB'); pressKey('KeyN'); } },
+    { label: 'Toggle Force Build', action: () => pressKey('KeyN') },
+    { label: 'Deselect', action: () => pressKey('KeyN', { shiftKey: true }) },
+    { label: 'Reset Camera', action: () => pressKey('BracketLeft') },
+    { label: 'Set Camera Position', action: () => pressKey('BracketRight') },
+    { label: 'Cycle Snap Mode', action: () => pressKey('Comma') },
+    { label: 'Place Rotation Pivot', action: () => pressKey('Period') }
   ];
 
   // Populates the "A" block-type picker's 4x4 grid, matching the toolbar's object-type column; `null` = empty tile.

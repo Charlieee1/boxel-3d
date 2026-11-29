@@ -4,7 +4,7 @@
 
   const props = defineProps({
     modelValue: { type: Boolean, default: false },
-    commands: { type: Array, default: () => [] } // [{ label, action }]
+    commands: { type: Array, default: () => [] } // [{ label, shorthand?, action }]
   });
   const emit = defineEmits(['update:modelValue']);
 
@@ -13,9 +13,9 @@
   const searchInput = ref();
   const listElement = ref();
 
-  // Typo-tolerant substring distance: fewest edits (incl. swapped letters) to make `query` appear anywhere in `text`
-  function substringDistance(query, text) {
-    var rows = [new Array(text.length + 1).fill(0)];
+  // Typo-tolerant prefix distance: fewest edits (incl. swapped letters) to make `query` match the start of `text`
+  function prefixDistance(query, text) {
+    var rows = [Array.from({ length: text.length + 1 }, (_, j) => j)];
     for (var i = 1; i <= query.length; i++) {
       var row = [i];
       for (var j = 1; j <= text.length; j++) {
@@ -46,7 +46,9 @@
     if (index > 0) return 3; // Anywhere
     if (isSubsequence(query, text)) return 4; // Letters in order
     var maxErrors = query.length < 3 ? 0 : query.length < 6 ? 1 : 2;
-    var distance = substringDistance(query, text);
+    // Typos are only matched from the start of a word, so "tihn" finds "thin" but not the "tion" in "rotation"
+    var wordStarts = [0, ...[...text.matchAll(/ /g)].map(match => match.index + 1)];
+    var distance = Math.min(...wordStarts.map(start => prefixDistance(query, text.slice(start))));
     return distance <= maxErrors ? 4 + distance : null;
   }
 
@@ -54,7 +56,7 @@
   const filteredCommands = computed(() => {
     var query = search.value.trim().toLowerCase();
     return props.commands
-      .map(command => ({ command, score: query === '' ? 0 : matchScore(query, command.label) }))
+      .map(command => ({ command, score: query === '' ? 0 : query === command.shorthand ? -1 : matchScore(query, command.label) }))
       .filter(entry => entry.score != null)
       .sort((a, b) => a.score - b.score || a.command.label.localeCompare(b.command.label))
       .map(entry => entry.command);

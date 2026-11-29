@@ -129,20 +129,20 @@ This is never saved with the level. It's cleared when you leave the level.
 Only one of these can be active at a time. The top-right overlay shows which one. **V** always cancels the active mode.
 
 ### Command Palette (P)
-Fast Build, Thin Build, Chain, Cut Out and Hover Preview have no key of their own. Run them from the palette:
+Fast Build, Thin Build, Chain, Cut Out and Hover Preview have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Left-Right, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
 1. **P** → a translucent popup opens with a search bar and a list of commands (alphabetical when the search is empty).
 2. Type to filter → the closest matches move to the top. Case doesn't matter, and small typos (e.g. *tihn*) are still found.
 3. **↑ / ↓** → move the highlight. **Enter** (or click) → run the highlighted command. **Esc** or clicking outside → close.
 
-**Fast searches:** each of these brings up just one command:
+**Fast searches:** typing one of these exactly always puts its command at the top:
 
 | Type | Runs |
 |---|---|
 | `ch` | Chain |
 | `co` | Cut Out |
-| `fd` | Fast Build |
-| `hp` | Hover Preview |
-| `tn` | Thin Build |
+| `fd` | Toggle Fast Build |
+| `hp` | Toggle Hover Preview |
+| `tn` | Toggle Thin Build |
 
 Besides typing the start of a name, you can type the first letters of its words (`co`, `hp`) or a few of its letters in order (`fd`, `tn`).
 
@@ -165,7 +165,7 @@ Besides typing the start of a name, you can type the first letters of its words 
 **X** during Transform deletes the whole group immediately.
 
 ### Fast Build (palette)
-1. **P** → *Fast Build* → overlay: *Fast Build · Create*.
+1. **P** → *Toggle Fast Build* → overlay: *Fast Build · Create*.
 2. Click → a block is placed. Move the mouse to set its **size**.
 3. Click → move the mouse to set its **rotation**.
 4. Click → move the mouse to set its **position**.
@@ -174,13 +174,13 @@ Besides typing the start of a name, you can type the first letters of its words 
 - **V** mid-block goes back one step. Going back from step 2 discards that block.
 - **V** again with no click since the last **V** → discards the block in progress and turns Fast Build off.
 - **V** before step 2 (no block in progress) turns Fast Build off.
-- Running *Fast Build* from the palette again discards the block in progress and turns Fast Build off.
+- Running *Toggle Fast Build* from the palette again discards the block in progress and turns Fast Build off.
 
 ### Thin Build (palette)
-1. **P** → *Thin Build* → overlay: *Thin Build*.
+1. **P** → *Toggle Thin Build* → overlay: *Thin Build*.
 2. Right-drag from start to end → a one-block-wide strip follows the drag.
 3. Release → the strip is placed. Repeat for more strips.
-4. **V**, or running *Thin Build* from the palette again → Thin Build turns off.
+4. **V**, or running *Toggle Thin Build* from the palette again → Thin Build turns off.
 
 ### Chain (palette)
 Makes a row of blocks sag into a hanging shape (like a rope bridge), then freezes it.
@@ -210,7 +210,7 @@ These stay on until pressed (or run) again, and work alongside everything else.
 | Key | Overlay | When on |
 |---|---|---|
 | **N** | *Force Build* | Clicking a block places a new block there instead of selecting it. Shift+click colour copy is unavailable |
-| **P** → *Hover Preview* | — | Hovering a block shows its gizmo; drag it straight away without selecting |
+| **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it straight away without selecting |
 | **,** | *Vertex Snap* / *Centre Snap* | Cycles Off → Vertex Snap → Centre Snap → Off. Placed and dragged blocks snap to other blocks' corners (Vertex) or end-centres (Centre) instead of the grid |
 
 **End-centres:** a block that's more than twice as long as it is wide has an end-centre near each end. Other blocks use their middle. Centre Snap is how you line blocks up end to end for Chain.
@@ -286,7 +286,7 @@ Not every block type has every control. The player has no Pin or Color.
 | **,** | Cycle snap: Off → Vertex → Centre |
 | **.** | Place rotation pivot |
 | **M** | Multiselect (press again to cancel) |
-| **P** | Command palette: Chain, Cut Out, Fast Build, Hover Preview, Thin Build (section 6) |
+| **P** | Command palette: Chain, Cut Out, Toggle Fast Build, Toggle Hover Preview, Toggle Thin Build, plus most other press-once keys (section 6) |
 | **C** | Confirm / advance the active mode |
 | **V** | Cancel the active mode (Fast Build: step back first, see section 6) |
 | **[** | Reset camera onto its orbit point at Z = 0 |
