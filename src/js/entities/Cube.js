@@ -7,6 +7,11 @@ function isDeterministicMode() {
   return typeof app !== 'undefined' && app.storage != null && app.storage.readSettings().invalidatingSettings.deterministic === true;
 }
 
+// Keeps the body's collision depth in step with the block, for layered 3D physics (app doesn't exist yet for the first player)
+function updatePhysicsLayer(object) {
+  if (typeof app !== 'undefined' && app.physicsLayers != null) app.physicsLayers.updateObject(object);
+}
+
 class Cube extends Mesh {
   constructor(options = {}) {
     super();
@@ -197,6 +202,7 @@ class Cube extends Mesh {
     // Update position
     this.position.set(position.x, position.y, position.z);
     Body.setPosition(this.body, { x: position.x, y: -position.y });
+    updatePhysicsLayer(this);
 
     // Deterministic mode: Matter's Body.setPosition() computes `delta = target - current` then
     // `part.position += delta` - not a guaranteed floating-point-exact reassignment for an arbitrary
@@ -290,6 +296,7 @@ class Cube extends Mesh {
     // against that behavior stay comparable.
     if (isDeterministic && scale.x === this.scale.x && scale.y === this.scale.y) {
       this.scale.z = scale.z;
+      updatePhysicsLayer(this);
       if (updateOrigin == true) this.setScaleOrigin({ x: scale.x, y: scale.y, z: scale.z });
       return;
     }
@@ -307,6 +314,7 @@ class Cube extends Mesh {
     this.scale.x = scale.x;
     this.scale.y = scale.y;
     this.scale.z = scale.z;
+    updatePhysicsLayer(this);
     this.setRotation(tempAngle, false); // Revert angle
     if (updateOrigin == true) this.setScaleOrigin({ x: scale.x, y: scale.y, z: scale.z });
   }

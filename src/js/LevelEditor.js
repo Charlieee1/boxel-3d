@@ -2548,6 +2548,11 @@ class LevelEditor {
 
   // Adds or removes an object's physics body from the live Matter world based on z depth (only z==0 collides).
   updateObjectPhysicsState(target) {
+    // Layered 3D physics decides membership for the whole level at once
+    if (app.physicsLayers.isLayered()) {
+      app.physicsLayers.sync(true);
+      return;
+    }
     if (target.position.z == 0) {
       target.body.collisionFilter.mask = -1;
       if (!Composite.get(app.engine.world, target.body.id, 'body')) {

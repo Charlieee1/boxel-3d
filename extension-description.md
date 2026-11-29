@@ -16,6 +16,7 @@ v2.9.4-m1.3.0
 - Added anti-lag
 - Re-organized some settings
 - Improved level delete message
+- Added multi-layer physics
 
 v2.9.4-m1.2.4
 - Re-enabled checkpoint glitch

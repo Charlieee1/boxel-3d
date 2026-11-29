@@ -12,6 +12,7 @@ import { Background } from './Background.js';
 import { Level } from './Level.js';
 import { convertLevel } from './LevelCompatibility.js';
 import { PhysicsGrid } from './PhysicsGrid.js';
+import { PhysicsLayers } from './PhysicsLayers.js';
 import { RenderGrid } from './RenderGrid.js';
 import { LevelHistory } from './LevelHistory.js';
 import { Player } from './entities/Player.js';
@@ -65,6 +66,7 @@ class App {
     this.scene.add(this.player.light); // Out of the player so hiding it never changes the light count (see Player.syncLight)
 
     // Only bodies near moving ones are collision-checked, and only what the camera sees is drawn while playing
+    this.physicsLayers = new PhysicsLayers(this.engine); // Before the grid, so its world rebuild runs first each step
     this.physicsGrid = new PhysicsGrid(this.engine);
     this.renderGrid = new RenderGrid(this.level);
     this.scene.onBeforeRender = (renderer, scene, camera) => {
@@ -337,9 +339,15 @@ class App {
     else this.jumpIndicator.classList.remove('active');
   }
 
+  // How far the camera is moved in z to follow the player, only layered 3D physics takes the player off z = 0
+  getCameraDepth() {
+    return this.physicsLayers.isLayered() ? this.player.position.z : 0;
+  }
+
   updateCamera() {
     this.camera.position.x = this.player.position.x;
     this.camera.position.y = this.player.position.y + this.camera.tilt;
+    if (this.physicsLayers.isLayered()) this.camera.position.z = this.camera.position.zDefault + this.getCameraDepth(); // Follows the player between layers
     this.camera.updateMatrixWorld();
 
     // Dispatch render event
@@ -830,7 +838,7 @@ class App {
   }
 
   isZoomValid() {
-    var zoom = app.camera.position.z;
+    var zoom = app.camera.position.z - app.getCameraDepth(); // Following the player's z isn't zoom
     // Editor camera zooms freely while editing, so check the zoom playtesting will use
     if (app.state == 'level-editor' && app.play == false) zoom = app.level.zoom || app.camera.position.zDefault;
     var zoomIsValid = app.level.zoom ? (zoom == app.level.zoom) : (zoom == 180);

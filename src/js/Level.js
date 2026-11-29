@@ -27,6 +27,20 @@ function getBodyState(body) {
 }
 
 const _matrix = new Matrix4();
+
+// Moves a child out of or into a Three parent without its array splices, events included
+function detachChild(parent, child) {
+  child.parent = null;
+  child.dispatchEvent({ type: 'removed' });
+  parent.dispatchEvent({ type: 'childremoved', child: child });
+}
+
+function attachChild(parent, child) {
+  if (child.parent != null) child.removeFromParent();
+  child.parent = parent;
+  child.dispatchEvent({ type: 'added' });
+  parent.dispatchEvent({ type: 'childadded', child: child });
+}
 const hashFloat = new Float64Array(1);
 const hashWords = new Uint32Array(hashFloat.buffer);
 var hashA = 0, hashB = 0;
@@ -88,6 +102,7 @@ class Level extends Group {
     this.disableManualCheckpointRespawn = false;
     this.levelUIText = '';
     this.author = ''; // Overrides the level pack's author when set
+    this.physics3d = '2d'; // "3D Physics" mode, see PhysicsLayers
     this.isLevel = true;
     this.helpers = new Group(); // Hitbox helpers of z=0 blocks, added to the scene next to the level
     this.helpers.visible = false;
@@ -148,7 +163,7 @@ class Level extends Group {
     if (object.getClass() == 'player' && object !== app.player) return
 
     // Update body state (-1 == active physics)
-    if (object.position.z == 0) {
+    if (app.physicsLayers.isInWorld(object)) {
       World.add(app.engine.world, object.body); // Add hitbox to world
       this.helpers.add(object.helper);
     }
@@ -204,6 +219,7 @@ class Level extends Group {
     this.disableManualCheckpointRespawn = false;
     this.levelUIText = '';
     this.author = '';
+    this.physics3d = '2d';
     if (app.levelUIText) app.levelUIText.innerHTML = '';
     app.player.removeRope();
     // Clear the session-only "Set as start position" playtest override - never persisted, cleared on exit/level-switch.
@@ -402,7 +418,8 @@ class Level extends Group {
       zoom: this.zoom,
       disableManualCheckpointRespawn: this.disableManualCheckpointRespawn,
       levelUIText: this.levelUIText,
-      author: this.author
+      author: this.author,
+      '3dphysics': this.physics3d
     };
     levelJSON.children = [];
     if (includeObjects == false) return levelJSON; // Level history stores objects on its own
@@ -441,6 +458,7 @@ class Level extends Group {
     this.disableManualCheckpointRespawn = properties.disableManualCheckpointRespawn || false;
     this.levelUIText = properties.levelUIText || '';
     this.author = properties.author || '';
+    this.physics3d = properties['3dphysics'] || '2d';
     if (app.levelUIText) app.levelUIText.innerHTML = this.levelUIText; // Intentional: allows HTML tags
   }
 
@@ -482,37 +500,10 @@ class Level extends Group {
     this.modifiedObjects.clear(); // Every object counts as freshly added
     this.driftingObjects.clear();
     var oldChildren = this.children;
-    var levelBodies = new Set();
-    oldChildren.concat(objects).forEach(child => { if (child.body) levelBodies.add(child.body); });
-    var world = app.engine.world;
-    var bodies = world.bodies.filter(body => !levelBodies.has(body)); // Bodies added by anything else (mods) stay first
-    var helpers = [];
-    objects.forEach(object => {
-      if (object.position.z == 0) {
-        bodies.push(object.body);
-        helpers.push(object.helper);
-      }
-    });
-    world.bodies = bodies;
-    Composite.setModified(world, true, true, false);
+    this.setPhysicsObjects(objects, oldChildren);
 
-    var detach = function(parent, child) {
-      child.parent = null;
-      child.dispatchEvent({ type: 'removed' });
-      parent.dispatchEvent({ type: 'childremoved', child: child });
-    };
-    var attach = function(parent, child) {
-      if (child.parent != null) child.removeFromParent();
-      child.parent = parent;
-      child.dispatchEvent({ type: 'added' });
-      parent.dispatchEvent({ type: 'childadded', child: child });
-    };
-    var helperSet = new Set(helpers);
-    var oldHelpers = this.helpers.children;
-    this.helpers.children = helpers;
-    oldHelpers.forEach(helper => { if (!helperSet.has(helper)) detach(this.helpers, helper); });
-    helpers.forEach(helper => { if (helper.parent !== this.helpers) attach(this.helpers, helper); });
-
+    var detach = detachChild;
+    var attach = attachChild;
     var objectSet = new Set(objects);
     var kept = oldChildren.filter(child => child !== app.player && objectSet.has(child));
     if (kept.length > 0) app.collision.forgetObjects(kept); // Their old contacts belong to the objects they stand in for
@@ -535,6 +526,34 @@ class Level extends Group {
     });
     if (objects.length > 0) this.helpers.visible = hitboxes;
     this.deselectLevel();
+  }
+
+  // Puts the bodies and hitbox helpers of the objects that collide into the world in level order, after bodies added by anything else (mods)
+  setPhysicsObjects(objects, removed = []) {
+    var layers = app.physicsLayers;
+    layers.computeReach(objects);
+    var levelBodies = new Set();
+    removed.concat(objects).forEach(child => { if (child.body) levelBodies.add(child.body); });
+    var world = app.engine.world;
+    var bodies = world.bodies.filter(body => !levelBodies.has(body));
+    var helpers = [];
+    objects.forEach(object => {
+      if (object.body == null) return;
+      layers.updateObject(object);
+      if (layers.isInWorld(object)) {
+        if (layers.isLayered() && object.body.collisionFilter.mask === 0) object.body.collisionFilter.mask = -1; // Made intangible by the editor's 2D rule
+        bodies.push(object.body);
+        helpers.push(object.helper);
+      }
+    });
+    world.bodies = bodies;
+    Composite.setModified(world, true, true, false);
+
+    var helperSet = new Set(helpers);
+    var oldHelpers = this.helpers.children;
+    this.helpers.children = helpers;
+    oldHelpers.forEach(helper => { if (!helperSet.has(helper)) detachChild(this.helpers, helper); });
+    helpers.forEach(helper => { if (helper.parent !== this.helpers) attachChild(this.helpers, helper); });
   }
 
   // Static objects changed since the last reset, then everything that moves (the player last, so its mode event wins)

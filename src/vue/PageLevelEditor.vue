@@ -21,6 +21,7 @@
   const disableManualCheckpointRespawnValue = ref(app.level.disableManualCheckpointRespawn || false);
   const levelUITextValue = ref(app.level.levelUIText || '');
   const authorValue = ref(app.level.author || '');
+  const physics3dValue = ref(app.level.physics3d || '2d');
   const resetPropertiesPopupVisible = ref(false);
   const isClosed = ref(true); // Popup animation state
   const isSettingsOpen = ref(false); // Editor/game keys are ignored while settings is open
@@ -633,6 +634,22 @@
     app.levelHistory.save('Cleared author');
   }
 
+  // Level Properties popup: sets the level's 3D physics mode and rebuilds which blocks collide
+  function updatePhysics3d(e) {
+    app.level.physics3d = e.target.value;
+    physics3dValue.value = e.target.value;
+    app.physicsLayers.sync(true);
+    app.levelHistory.save('Updated 3D physics');
+  }
+
+  // Level Properties popup: clears the 3D physics mode back to the default (2D physics)
+  function clearPhysics3d() {
+    app.level.physics3d = '2d';
+    physics3dValue.value = '2d';
+    app.physicsLayers.sync(true);
+    app.levelHistory.save('Cleared 3D physics');
+  }
+
   // Reset block properties popup: opens the checkbox list for the selected reset block
   function openResetPropertiesPopup() {
     resetPropertiesPopupVisible.value = true;
@@ -1089,6 +1106,16 @@
           <span class="label">Author</span>
           <input type="text" :value="authorValue" @change="updateAuthor($event)">
           <a class="delete" @click="clearAuthor" title="Clear"><ThemedIcon src="./svg/trash.svg" /></a>
+        </div>
+        <div class="property-row">
+          <span class="label">3D Physics</span>
+          <select :value="physics3dValue" @change="updatePhysics3d($event)">
+            <option value="2d">2D Physics</option>
+            <option value="multi-layer">Multi-layer</option>
+            <option value="intersecting multi-layer">Intersecting Multi-layer</option>
+            <option value="true 3d" disabled>True 3D</option>
+          </select>
+          <a class="delete" @click="clearPhysics3d" title="Reset to default"><ThemedIcon src="./svg/trash.svg" /></a>
         </div>
       </div>
     </FancyPopup>

@@ -243,11 +243,11 @@ class Player extends Cube {
 
         // Add rope if collision detected
         if (collision.length > 0 && collision[0].class != "player") {
-          // Check if object is visible or on zero z-plane
+          // Check if object is visible and on a plane the player collides with
           var hit = collision[0].object3D;
           var obj = (hit != null && hit.parent === app.level) ? hit : app.level.getObjectByName(collision[0].name);
           if (obj.visible == true) {
-            if (obj.position.z == 0) {
+            if (app.physicsLayers.canTouch(this, obj)) {
               app.level.add(this.rope);
               this.rope.addJoints(this.body, collision[0], point); // bodyA, bodyB, point
               this.updateRope();
@@ -331,7 +331,7 @@ class Player extends Cube {
             position: {
               x: originX + (col * scale.x) + (scale.x / 2),
               y: originY + (row * scale.y) + (scale.y / 2),
-              z: 0
+              z: app.physicsLayers.isLayered() ? this.position.z : 0 // Layered 3D physics keeps them on the player's layer
             },
             rotation: { x: 0, y: 0, z: randAngle },
             scale: { x: scale.x, y: scale.y, z: scale.z },

@@ -59,4 +59,4 @@
     - Intangibility
     - Visibility
     - Level-specific UI
-- Multi-layer physics
+- True 3d physics

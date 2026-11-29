@@ -145,12 +145,13 @@ class Collision {
                 }
               }
               else if (objectA.body.class == 'teleport') {
-                // Set position for any cube
-                const position = objectA.text?.split(',') || [];
+                // Set position for any cube, layered 3D physics also moves it to the given z, "#" keeps a coordinate (from the true physics position)
+                const destination = objectA.getDestination();
+                const isLayered = app.physicsLayers.isLayered();
                 objectB.setPosition({
-                  x: Number(position[0] || 0),
-                  y: Number(position[1] || 0),
-                  z: 0
+                  x: destination.x ?? objectB.body.position.x,
+                  y: destination.y ?? -objectB.body.position.y,
+                  z: isLayered ? (destination.z ?? objectB.position.z) : 0
                 }, false);
                 objectB.updateMatrixWorld();
 
