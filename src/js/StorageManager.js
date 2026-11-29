@@ -307,7 +307,9 @@ class StorageManager {
       levelEditor: {
         autosave: 0,
         snap: 8,
-        visualGrid: false
+        visualGrid: false,
+        thinBuildThickness: 16, // Thin/draw build strip width in world units
+        drawBuildDensity: 5 // Draw build lays a strip every this many pointer moves
       },
       invalidatingSettings: {
         deterministic: false,

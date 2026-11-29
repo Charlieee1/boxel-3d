@@ -29,6 +29,20 @@
         <input type="checkbox" id="visualGrid" data-setting="levelEditor.visualGrid" :checked="settings.levelEditor.visualGrid == true" @change="$emit('updateSettings', $event)">
         <label for="visualGrid">{{ i18n.t('settings.general.visual_grid') }}</label>
       </div>
+      <div class="option">
+        <label for="thinBuildThickness">{{ i18n.t('settings.level_editor.thin_build_thickness') }}</label>
+      </div>
+      <div class="option">
+        <input type="range" id="thinBuildThickness" data-setting="levelEditor.thinBuildThickness" min="1" max="32" step="1" :value="settings.levelEditor.thinBuildThickness" @input="$emit('updateSettings', $event)">
+        <label for="thinBuildThickness">{{ settings.levelEditor.thinBuildThickness }}</label>
+      </div>
+      <div class="option">
+        <label for="drawBuildDensity">{{ i18n.t('settings.level_editor.draw_build_density') }}</label>
+      </div>
+      <div class="option">
+        <input type="range" id="drawBuildDensity" data-setting="levelEditor.drawBuildDensity" min="1" max="20" step="1" :value="settings.levelEditor.drawBuildDensity" @input="$emit('updateSettings', $event)">
+        <label for="drawBuildDensity">{{ settings.levelEditor.drawBuildDensity }}</label>
+      </div>
     </div>
   </div>
 </template>

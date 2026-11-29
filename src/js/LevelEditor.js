@@ -539,7 +539,7 @@ class LevelEditor {
       isStatic: true,
       position: { x: pos.x, y: pos.y, z: this.currentZ },
       rotation: { x: 0, y: 0, z: 0 },
-      scale: { x: app.BOX_SIZE, y: app.BOX_SIZE, z: app.BOX_SIZE }
+      scale: { x: app.BOX_SIZE, y: app.storage.readSettings().levelEditor.thinBuildThickness, z: app.BOX_SIZE }
     });
     app.level.addObject(block);
 
@@ -566,7 +566,7 @@ class LevelEditor {
       // own far end (the end actually being dragged) against other blocks' vertices/end-centres.
       endX = raw.x;
       endY = raw.y;
-      var delta = this.closestTypedFarEndSnap(origin.x, origin.y, endX, endY, this.currentZ, app.BOX_SIZE, exclude);
+      var delta = this.closestTypedFarEndSnap(origin.x, origin.y, endX, endY, this.currentZ, app.storage.readSettings().levelEditor.thinBuildThickness, exclude);
       if (delta) { endX += delta.x; endY += delta.y; }
     }
     else {
@@ -591,7 +591,7 @@ class LevelEditor {
     app.level.setObjectProperties(block, {
       position: { x: 0.5 * (origin.x + endX), y: 0.5 * (origin.y + endY), z: this.currentZ },
       rotation: { x: 0, y: 0, z: angle },
-      scale: { x: length, y: app.BOX_SIZE, z: app.BOX_SIZE }
+      scale: { x: length, y: app.storage.readSettings().levelEditor.thinBuildThickness, z: app.BOX_SIZE }
     });
 
     block.updateMatrixWorld();
@@ -609,7 +609,7 @@ class LevelEditor {
     action.origin = null;
   }
 
-  // Draw build: right-drag lays thin-build strips between the cursor positions sampled every 5th pointer move, one history entry per stroke.
+  // Draw build: right-drag lays thin-build strips between cursor positions sampled every Nth pointer move (drawBuildDensity), one history entry per stroke.
   toggleDrawBuild() {
     if (this.exclusiveAction?.name === 'draw-build') {
       this.endDrawBuild();
@@ -676,7 +676,7 @@ class LevelEditor {
     if (action.blocks == null) return; // not drawing
 
     action.moves++;
-    if (action.moves % 5 == 0) this.drawBuildSegment(e);
+    if (action.moves % app.storage.readSettings().levelEditor.drawBuildDensity == 0) this.drawBuildSegment(e);
   }
 
   drawBuildPointerUp(e) {

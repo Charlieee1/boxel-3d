@@ -198,6 +198,8 @@
       "title": "Language"
     },
     "level_editor": {
+      "draw_build_density": "Draw Build Density",
+      "thin_build_thickness": "Thin Build Thickness",
       "title": "Level Editor"
     },
     "mods": {
