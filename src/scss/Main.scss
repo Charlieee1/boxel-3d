@@ -2215,6 +2215,53 @@
     }
   }
 
+  // "P" command palette: sits near the top and grows with its list instead of the fixed square size
+  .fancy-popup.command-palette-popup .content {
+    top: 15%;
+    transform: translate(-50%, 0);
+    height: auto !important;
+    max-height: 70vh;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35em;
+    text-align: left;
+
+    .search {
+      font-family: 'Comfortaa-Bold';
+      font-size: 0.6em;
+      padding: 0.5em 0.75em;
+      border: none;
+      outline: none;
+      border-radius: 0.75em;
+      background-color: var(--theme-popup-bg, rgba(#000000, 0.35));
+      color: var(--theme-popup-text-color, #ffffff);
+    }
+
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2em;
+      overflow-y: auto;
+    }
+
+    .list-item, .empty {
+      font-family: 'Comfortaa-Bold';
+      font-size: 0.5em;
+      padding: 0.5em 0.75em;
+      border-radius: 0.75em;
+      color: var(--theme-popup-text-color, #ffffff);
+      text-shadow: 0em 0.125em 0em rgba(#000000, 0.25);
+    }
+
+    .list-item {
+      cursor: pointer;
+
+      &.highlighted { background-color: var(--theme-accent-color, #EB2B6D); }
+    }
+
+    .empty { opacity: 0.6; }
+  }
+
   /* Animation classes */
   .fade-in {
     animation: fade-in 0.25s ease-in-out;

@@ -3,6 +3,7 @@
   import ButtonSettings from './ButtonSettings.vue';
   import Controls from './Controls.vue';
   import FancyPopup from './FancyPopup.vue';
+  import PopupCommandPalette from './PopupCommandPalette.vue';
   import ThemedIcon from './ThemedIcon.vue';
   import { themes } from '../js/Data.js';
 
@@ -32,6 +33,16 @@
   const textOverlayRows = [];
   const blockTypePickerVisible = ref(false);
   const hoveredBlockType = ref(null);
+  const commandPaletteVisible = ref(false);
+
+  // "P" command palette entries: editor actions that have no keybind of their own
+  const PALETTE_COMMANDS = [
+    { label: 'Fast Build', action: () => app.levelEditor.toggleFastBuild() },
+    { label: 'Thin Build', action: () => app.levelEditor.toggleThinBuild() },
+    { label: 'Hover Preview', action: () => app.levelEditor.toggleHoverPreview() },
+    { label: 'Cut Out', action: () => app.levelEditor.enterCutOutMode() },
+    { label: 'Chain', action: () => app.levelEditor.armChainMode() }
+  ];
 
   // Populates the "A" block-type picker's 4x4 grid, matching the toolbar's object-type column; `null` = empty tile.
   const BLOCK_TYPE_GRID = [
@@ -756,6 +767,7 @@
     app.levelEditor.keys[e.code] = true;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') app.levelEditor.controlsPutty.lockRotation = true;
     if (isSettingsOpen.value == true) return;
+    if (commandPaletteVisible.value == true) return; // The palette handles its own keys
 
     // Ignore keyboard shortcuts when typing in an input field
     const targetTagName = e?.target?.tagName;
@@ -845,8 +857,8 @@
           if (e.shiftKey == false) app.levelEditor.undo();
           if (e.shiftKey == true) app.levelEditor.redo();
         }
-        // Toggle intangibility (Ctrl/Cmd-guarded to avoid the devtools shortcut)
-        else if (e.code == 'KeyI' && e.ctrlKey == false && e.metaKey == false) {
+        // Toggle intangibility (Ctrl/Cmd-guarded)
+        else if (e.code == 'KeyK' && e.ctrlKey == false && e.metaKey == false) {
           if (app.levelEditor.isMultiselectTransform()) app.levelEditor.toggleGroupIntangibility();
           else app.levelEditor.toggleIntangibility();
         }
@@ -861,18 +873,9 @@
         else if (e.code == 'KeyA' && e.ctrlKey == false && e.metaKey == false) {
           app.levelEditor.enterSelectBlockTypeMode();
         }
-        // Fast build / multiselect toggles
-        else if (e.code == 'KeyK' && e.ctrlKey == false && e.metaKey == false) {
-          app.levelEditor.toggleFastBuild();
-        }
+        // Multiselect toggle
         else if (e.code == 'KeyM' && e.ctrlKey == false && e.metaKey == false) {
           app.levelEditor.toggleMultiselect();
-        }
-        else if (e.code == 'KeyL' && e.ctrlKey == false && e.metaKey == false) {
-          app.levelEditor.toggleThinBuild();
-        }
-        else if (e.code == 'KeyH' && e.ctrlKey == false && e.metaKey == false) {
-          app.levelEditor.toggleHoverPreview();
         }
         // Flip chord (B,B = XZ, B,N = YZ); repeat-guarded so held-key auto-repeat can't flood history.
         else if (e.code == 'KeyB' && e.ctrlKey == false && e.metaKey == false && e.repeat == false) {
@@ -892,18 +895,16 @@
         else if (e.code == 'BracketRight') {
           openSetCameraPositionPopup();
         }
-        else if (e.code == 'Slash' && e.ctrlKey == false && e.metaKey == false) {
-          e.preventDefault();
-          app.levelEditor.enterCutOutMode();
-        }
         else if (e.code == 'Comma' && e.ctrlKey == false && e.metaKey == false) {
           app.levelEditor.cycleSnapMode();
         }
         else if (e.code == 'Period' && e.ctrlKey == false && e.metaKey == false) {
           app.levelEditor.armCustomPivot();
         }
+        // Open the command palette (default prevented so the "p" isn't typed into its search)
         else if (e.code == 'KeyP' && e.ctrlKey == false && e.metaKey == false) {
-          app.levelEditor.armChainMode();
+          e.preventDefault();
+          commandPaletteVisible.value = true;
         }
       }
     }
@@ -1072,6 +1073,7 @@
         </div>
       </div>
     </FancyPopup>
+    <PopupCommandPalette v-model="commandPaletteVisible" :commands="PALETTE_COMMANDS" />
     <FancyPopup v-model="levelPropertiesPopupVisible" title="Level Properties" class="level-properties-popup">
       <div class="level-properties">
         <div class="property-row">

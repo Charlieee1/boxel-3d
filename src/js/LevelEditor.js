@@ -351,29 +351,41 @@ class LevelEditor {
     app.selectedObject = isGroupMove ? this.exclusiveAction.controlBlock : null;
   }
 
-  // Fast build (hold K): click-place, drag-scale, drag-rotate, drag-move, click to finalize and start the next block.
+  // Fast build: click-place, drag-scale, drag-rotate, drag-move, click to finalize and start the next block.
   toggleFastBuild() {
-    // While active, "K" steps back one stage (like undoing the last click) unless no block is mid-placement, then it disables.
+    // Running it again while active cancels it
     if (this.exclusiveAction?.name === 'fast-build') {
-      this.fastBuildStepBack();
+      this.endFastBuild();
       return;
     }
     if (this.canPerformEditorAction() == false) return;
 
     var action = this.startExclusiveAction('fast-build', {
       confirm: function() {}, // "C" does nothing during fast build
-      cancel: () => this.endFastBuild()
+      cancel: () => this.fastBuildCancel()
     });
     this.setExclusiveActionStage('create');
     action.block = null;
     action.origin = null;
+    action.stepBackArmed = false;
     // Camera stays movable while building - the stages track free mouse movement so orbit doesn't conflict.
+  }
+
+  // "V" steps back one stage, a second "V" with no click in between cancels fast build
+  fastBuildCancel() {
+    var action = this.exclusiveAction;
+    if (action.stepBackArmed) {
+      this.endFastBuild();
+      return;
+    }
+    this.fastBuildStepBack();
+    action.stepBackArmed = true;
   }
 
   fastBuildStepBack() {
     var action = this.exclusiveAction;
 
-    // No block mid-placement -> "K" disables fast build entirely.
+    // No block mid-placement -> disables fast build entirely.
     if (action.stage == 'create' || action.block == null) {
       this.endFastBuild();
       return;
@@ -405,6 +417,7 @@ class LevelEditor {
     if (this.controlsOrbit.moved || this.isSnapped() == false) return;
 
     var action = this.exclusiveAction;
+    action.stepBackArmed = false; // A click in between means the next "V" steps back again
     if (action.stage == 'create') {
       this.fastBuildCreateBlock(e);
       this.setExclusiveActionStage('scale');
@@ -1735,10 +1748,9 @@ class LevelEditor {
 
     var aHalfX = target.scale.x / 2, aHalfY = target.scale.y / 2;
 
-    // C must be strictly smaller than A on both axes, and must overlap A
-    var smallerThanA = (cMaxX - cMinX) < target.scale.x && (cMaxY - cMinY) < target.scale.y;
+    // C must overlap A (it may stick out past A's edges, e.g. a long thin strip)
     var overlapsA = cMinX < aHalfX && cMaxX > -aHalfX && cMinY < aHalfY && cMaxY > -aHalfY;
-    if (smallerThanA == false || overlapsA == false) {
+    if (overlapsA == false) {
       this.showCutOutError();
       return;
     }
@@ -1748,6 +1760,14 @@ class LevelEditor {
     var clampedMaxX = Math.min(cMaxX, aHalfX);
     var clampedMinY = Math.max(cMinY, -aHalfY);
     var clampedMaxY = Math.min(cMaxY, aHalfY);
+
+    // Clipped C covering all of A would leave nothing behind
+    var coversX = clampedMinX <= -aHalfX + EPS && clampedMaxX >= aHalfX - EPS;
+    var coversY = clampedMinY <= -aHalfY + EPS && clampedMaxY >= aHalfY - EPS;
+    if (coversX && coversY) {
+      this.showCutOutError();
+      return;
+    }
 
     // One rect per edge of A that clipped-C doesn't reach (rects can overlap at corners - intentional)
     var localRects = [];
@@ -2141,7 +2161,7 @@ class LevelEditor {
     }
     else {
       // Duplicate before saving
-      if (this.keys['ShiftLeft']) {
+      if (this.keys['ShiftLeft'] || this.keys['ShiftRight']) {
         this.duplicateSelectedObject();
       }
     }
@@ -2170,11 +2190,11 @@ class LevelEditor {
     this.currentZ = value;
   }
 
-  // "[" resets the camera onto the player, unrotated, at the default zoom relative to the current Z-plane
+  // "[" moves the orbit target to z=0 and resets the camera onto it, unrotated, at the default zoom relative to the current Z-plane
   resetCameraZRotation() {
-    var player = app.player.position;
-    this.controlsOrbit.target.set(player.x, player.y, player.z);
-    app.camera.position.set(player.x, player.y, app.camera.position.zDefault + this.currentZ);
+    var target = this.controlsOrbit.target;
+    target.z = 0;
+    app.camera.position.set(target.x, target.y, app.camera.position.zDefault + this.currentZ);
     app.camera.rotation.set(0, 0, 0);
     this.controlsOrbit.update();
     app.camera.updateMatrixWorld();
@@ -2223,7 +2243,7 @@ class LevelEditor {
     var target = app.selectedObject;
 
     // Update offset for duplication
-    if (this.keys['ShiftLeft']) {
+    if (this.keys['ShiftLeft'] || this.keys['ShiftRight']) {
       this.duplicateOffset.copy(target.position).sub(target.position0);
     }
     else {

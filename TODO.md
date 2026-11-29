@@ -12,8 +12,6 @@
 - Automatically reset (restart) level when making modifications
 - Drawing mode (like thin build but each block is placed on each (every 5th?) mouse movement)
 - Better platformer friction
-- Say which level will be deleted in level editor popup
-- Better keybinds
 
 # Settings
 - External resources
