@@ -1,7 +1,7 @@
 # Level Editor Guide
 Disclaimer: This is written by AI.
 
-Each section is a sequence of steps: **what you press → what you do → what happens**. Keys only work while the level is paused (not playtesting) and no popup is open, unless stated otherwise. Experienced builders can jump to the [keybind summary](#10-keybind-summary).
+Each section is a sequence of steps: **what you press → what you do → what happens**. Keys only work while the level is paused (not playtesting) and no popup is open, unless stated otherwise. Experienced builders can jump to the [keybind summary](#10-keybind-summary). Every key can be changed in **Settings → Keybinds**; this guide uses the default keys.
 
 ---
 
@@ -77,7 +77,7 @@ Select a block → pick a tool → drag the gizmo.
 - **Duplicate:** **D** → a copy appears one block above the original, and the copy is selected.
 - **Repeat a duplication:** hold **Shift** (either one) and drag a block with the Move gizmo → a copy is left behind at the start point. Then press **D** → another copy appears at that same offset. Repeat as needed. A normal drag without Shift resets **D** back to one block above.
 - **Copy colour:** select block A → **Shift+click** block B → B gets A's colour, opacity and death-block setting.
-- **Flip:** press **B** → overlay shows *Flip (Pending)* → press **B** (flip left-right) or **N** (flip front-back). Any other key cancels the flip.
+- **Flip:** press **B** → overlay shows *Flip (Pending)* → press **B** (flip vertical: upside down) or **N** (flip horizontal: mirrored left-right). Any other key cancels the flip.
 - **Intangible:** **K** → a block at Z = 0 stops colliding (becomes decoration). Press **K** again to make it solid.
 - **Exact position:** with a block selected, type `X, Y, Z` into the coordinates box → Enter.
 
@@ -129,7 +129,7 @@ This is never saved with the level. It's cleared when you leave the level.
 Only one of these can be active at a time. The top-right overlay shows which one. **V** always cancels the active mode.
 
 ### Command Palette (P)
-Fast Build, Thin Build, Chain, Cut Out and Hover Preview have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Left-Right, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
+Fast Build, Thin Build, Chain, Cut Out and Hover Preview have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
 1. **P** → a translucent popup opens with a search bar and a list of commands (alphabetical when the search is empty).
 2. Type to filter → the closest matches move to the top. Case doesn't matter, and small typos (e.g. *tihn*) are still found.
 3. **↑ / ↓** → move the highlight. **Enter** (or click) → run the highlighted command. **Esc** or clicking outside → close.
@@ -140,9 +140,9 @@ Fast Build, Thin Build, Chain, Cut Out and Hover Preview have no key of their ow
 |---|---|
 | `ch` | Chain |
 | `co` | Cut Out |
-| `fd` | Toggle Fast Build |
+| `fd` | Toggle Fast Build: Full |
 | `hp` | Toggle Hover Preview |
-| `tn` | Toggle Thin Build |
+| `tn` | Toggle Fast Build: Thin |
 
 Besides typing the start of a name, you can type the first letters of its words (`co`, `hp`) or a few of its letters in order (`fd`, `tn`).
 
@@ -165,7 +165,7 @@ Besides typing the start of a name, you can type the first letters of its words 
 **X** during Transform deletes the whole group immediately.
 
 ### Fast Build (palette)
-1. **P** → *Toggle Fast Build* → overlay: *Fast Build · Create*.
+1. **P** → *Toggle Fast Build: Full* → overlay: *Fast Build · Create*.
 2. Click → a block is placed. Move the mouse to set its **size**.
 3. Click → move the mouse to set its **rotation**.
 4. Click → move the mouse to set its **position**.
@@ -174,13 +174,13 @@ Besides typing the start of a name, you can type the first letters of its words 
 - **V** mid-block goes back one step. Going back from step 2 discards that block.
 - **V** again with no click since the last **V** → discards the block in progress and turns Fast Build off.
 - **V** before step 2 (no block in progress) turns Fast Build off.
-- Running *Toggle Fast Build* from the palette again discards the block in progress and turns Fast Build off.
+- Running *Toggle Fast Build: Full* from the palette again discards the block in progress and turns Fast Build off.
 
 ### Thin Build (palette)
-1. **P** → *Toggle Thin Build* → overlay: *Thin Build*.
+1. **P** → *Toggle Fast Build: Thin* → overlay: *Thin Build*.
 2. Right-drag from start to end → a one-block-wide strip follows the drag.
 3. Release → the strip is placed. Repeat for more strips.
-4. **V**, or running *Toggle Thin Build* from the palette again → Thin Build turns off.
+4. **V**, or running *Toggle Fast Build: Thin* from the palette again → Thin Build turns off.
 
 ### Chain (palette)
 Makes a row of blocks sag into a hanging shape (like a rope bridge), then freezes it.
@@ -280,13 +280,13 @@ Not every block type has every control. The player has no Pin or Color.
 | **K** | Toggle intangible |
 | **0** | Move selected block to Current Z |
 | **A** (held) | Block-type picker |
-| **B**, **B** / **B**, **N** | Flip left-right / front-back |
+| **B**, **B** / **B**, **N** | Flip vertical / horizontal |
 | **N** | Toggle Force Build |
 | **Shift+N** | Deselect |
 | **,** | Cycle snap: Off → Vertex → Centre |
 | **.** | Place rotation pivot |
 | **M** | Multiselect (press again to cancel) |
-| **P** | Command palette: Chain, Cut Out, Toggle Fast Build, Toggle Hover Preview, Toggle Thin Build, plus most other press-once keys (section 6) |
+| **P** | Command palette: Chain, Cut Out, Toggle Fast Build: Full, Toggle Hover Preview, Toggle Fast Build: Thin, plus most other press-once keys (section 6) |
 | **C** | Confirm / advance the active mode |
 | **V** | Cancel the active mode (Fast Build: step back first, see section 6) |
 | **[** | Reset camera onto its orbit point at Z = 0 |

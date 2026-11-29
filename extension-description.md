@@ -19,6 +19,7 @@ v2.9.4-m1.3.0
 - Added multi-layer physics
 - Improved level editor keybinds
 - Added command palette to levle editor
+- Added keybinds
 
 v2.9.4-m1.2.4
 - Re-enabled checkpoint glitch

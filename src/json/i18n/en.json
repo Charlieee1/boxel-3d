@@ -180,6 +180,17 @@
       "zoom_badge": "Verified badge requires 180 zoom",
       "zoom_disabled": "Disabled by level"
     },
+    "keybinds": {
+      "conflict": "{key} is also used by {actions}.",
+      "editor": "Level Editor",
+      "gameplay": "Gameplay",
+      "menu": "Menu Navigation",
+      "none": "None",
+      "press_key": "Press a key...",
+      "reset": "Reset to Defaults",
+      "right_click_delete": "Right click keybind to delete",
+      "title": "Keybinds"
+    },
     "language": {
       "credit": "Credit",
       "select_language": "Select Language",

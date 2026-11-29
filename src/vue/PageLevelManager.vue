@@ -1,4 +1,5 @@
 <script setup>
+  import * as keybinds from '../js/Keybinds.js';
   import { ref, onMounted, onUnmounted } from 'vue';
   import ButtonSettings from './ButtonSettings.vue';
   import ThemedIcon from './ThemedIcon.vue';
@@ -120,7 +121,7 @@
   }
 
   function keydown(e) {
-    if (e.code == 'Escape' || e.code == 'KeyE') {
+    if (e.code == 'Escape' || keybinds.matches(e, 'menuBack')) {
       if (e.target.value) return; // Prevent exit while typing
       e.preventDefault();
       exitLevelManager();

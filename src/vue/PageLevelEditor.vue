@@ -6,6 +6,7 @@
   import PopupCommandPalette from './PopupCommandPalette.vue';
   import ThemedIcon from './ThemedIcon.vue';
   import { themes } from '../js/Data.js';
+  import * as keybinds from '../js/Keybinds.js';
 
   const emit = defineEmits(['setPage']);
   const drawMode = ref('draw');
@@ -35,34 +36,69 @@
   const hoveredBlockType = ref(null);
   const commandPaletteVisible = ref(false);
 
-  // Simulates a key press through the editor's own key handlers, so palette entries behave exactly like their keybind
-  function pressKey(code, { ctrlKey = false, shiftKey = false } = {}) {
-    var e = { code, ctrlKey, shiftKey, metaKey: false, repeat: false, preventDefault() {} };
-    keydown(e);
-    keyup(e);
-  }
+  // Level editor keybind actions by Keybinds.js id, run by keydown and by the command palette
+  const EDITOR_ACTIONS = {
+    editorExit: () => exitLevel(),
+    editorSave: () => app.levelEditor.saveLevel(),
+    editorUndo: () => app.levelEditor.undo(),
+    editorRedo: () => app.levelEditor.redo(),
+    editorMoveTool: () => setTransformMode({ detail: 'translate' }),
+    editorScaleTool: () => {
+      // Pressed again in multiselect transform: cycles the scale lock instead
+      if (app.levelEditor.isMultiselectTransform() && app.levelEditor.selectedMode === 'scale') {
+        app.levelEditor.cycleMultiselectScaleMode();
+        updateScaleLockRow();
+      }
+      else setTransformMode({ detail: 'scale' });
+    },
+    editorRotateTool: () => {
+      // Toggle rotation axis visibility before setting mode
+      if (app.levelEditor.controlsTransform.mode == 'rotate') {
+        app.levelEditor.controlsTransform.showAll = !app.levelEditor.controlsTransform.showAll;
+      }
+      setTransformMode({ detail: 'rotate' });
+    },
+    editorPuttyTool: () => setTransformMode({ detail: 'putty' }),
+    editorDuplicate: () => duplicateSelectedObject(),
+    editorDelete: () => app.levelEditor.deleteSelectedObject(),
+    editorMoveToCurrentZ: () => app.levelEditor.resetZAxis(),
+    editorToggleIntangibility: () => {
+      if (app.levelEditor.isMultiselectTransform()) app.levelEditor.toggleGroupIntangibility();
+      else app.levelEditor.toggleIntangibility();
+    },
+    editorConfirm: () => { if (app.levelEditor.canConfirmAction()) app.levelEditor.confirmAction(); },
+    editorCancel: () => app.levelEditor.cancelAction(),
+    editorBlockTypePicker: () => app.levelEditor.enterSelectBlockTypeMode(),
+    editorToggleMultiselect: () => app.levelEditor.toggleMultiselect(),
+    editorFlipStart: () => app.levelEditor.armFlipChord(),
+    editorFlipVertical: () => app.levelEditor.flipSelection('xz'), // Upside down
+    editorFlipHorizontal: () => app.levelEditor.flipSelection('yz'), // Mirrored left-right
+    editorToggleForceBuild: () => app.levelEditor.toggleForceBuild(),
+    editorDeselect: () => app.levelEditor.deselectCurrentObject(),
+    editorResetCamera: () => app.levelEditor.resetCameraZRotation(),
+    editorSetCameraPosition: () => openSetCameraPositionPopup(),
+    editorCycleSnapMode: () => app.levelEditor.cycleSnapMode(),
+    editorPlacePivot: () => app.levelEditor.armCustomPivot(),
+    editorCommandPalette: () => commandPaletteVisible.value = true,
+    editorToggleFastBuild: () => app.levelEditor.toggleFastBuild(),
+    editorToggleThinBuild: () => app.levelEditor.toggleThinBuild(),
+    editorToggleHoverPreview: () => app.levelEditor.toggleHoverPreview(),
+    editorCutOut: () => app.levelEditor.enterCutOutMode(),
+    editorChain: () => app.levelEditor.armChainMode()
+  };
 
-  // "P" command palette entries; `shorthand` is an exact search that always ranks that entry first
-  const PALETTE_COMMANDS = [
-    { label: 'Toggle Fast Build', shorthand: 'fd', action: () => app.levelEditor.toggleFastBuild() },
-    { label: 'Toggle Thin Build', shorthand: 'tn', action: () => app.levelEditor.toggleThinBuild() },
-    { label: 'Toggle Hover Preview', shorthand: 'hp', action: () => app.levelEditor.toggleHoverPreview() },
-    { label: 'Cut Out', shorthand: 'co', action: () => app.levelEditor.enterCutOutMode() },
-    { label: 'Chain', shorthand: 'ch', action: () => app.levelEditor.armChainMode() },
-    // Actions that also have a keybind
-    { label: 'Move to Current Z', action: () => pressKey('Digit0') },
-    { label: 'Duplicate', action: () => pressKey('KeyD') },
-    { label: 'Toggle Intangibility', action: () => pressKey('KeyK') },
-    { label: 'Toggle Multiselect', action: () => pressKey('KeyM') },
-    { label: 'Flip Left-Right', action: () => { pressKey('KeyB'); pressKey('KeyB'); } },
-    { label: 'Flip Front-Back', action: () => { pressKey('KeyB'); pressKey('KeyN'); } },
-    { label: 'Toggle Force Build', action: () => pressKey('KeyN') },
-    { label: 'Deselect', action: () => pressKey('KeyN', { shiftKey: true }) },
-    { label: 'Reset Camera', action: () => pressKey('BracketLeft') },
-    { label: 'Set Camera Position', action: () => pressKey('BracketRight') },
-    { label: 'Cycle Snap Mode', action: () => pressKey('Comma') },
-    { label: 'Place Rotation Pivot', action: () => pressKey('Period') }
-  ];
+  // Plain keydown candidates; flip-chord keys only count while a flip is pending, drag-move/Shift are handled as held keys
+  const EDITOR_KEYDOWN_ACTIONS = Object.keys(EDITOR_ACTIONS).filter(id => keybinds.getAction(id).chord !== true);
+  const EDITOR_CHORD_ACTIONS = Object.keys(EDITOR_ACTIONS).filter(id => keybinds.getAction(id).chord === true);
+  // Repeat-guarded so held-key auto-repeat can't flood history
+  const NO_REPEAT_ACTIONS = ['editorFlipStart', 'editorFlipVertical', 'editorFlipHorizontal', 'editorToggleForceBuild', 'editorDeselect'];
+
+  // "P" command palette entries, from the keybind catalog
+  const PALETTE_COMMANDS = keybinds.KEYBIND_ACTIONS.filter(action => action.palette).map(action => ({
+    label: action.label,
+    shorthand: action.shorthand,
+    action: () => EDITOR_ACTIONS[action.id]()
+  }));
 
   // Populates the "A" block-type picker's 4x4 grid, matching the toolbar's object-type column; `null` = empty tile.
   const BLOCK_TYPE_GRID = [
@@ -785,7 +821,7 @@
   function keydown(e) {
     // Track key state for editor transforms (Shift-duplicate) and putty lock.
     app.levelEditor.keys[e.code] = true;
-    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') app.levelEditor.controlsPutty.lockRotation = true;
+    if (keybinds.matchesCode(e, 'editorShiftModifier')) app.levelEditor.controlsPutty.lockRotation = true;
     if (isSettingsOpen.value == true) return;
     if (commandPaletteVisible.value == true) return; // The palette handles its own keys
 
@@ -795,32 +831,30 @@
 
     // Make sure popup is closed
     if (isClosed.value == true || isClosing.value === true) {
-      // Jump if one of the keys is pressed
-      var jumpKeys = ['Space', 'Enter', 'ArrowUp', 'KeyW'];
-
-      // Hold Q to drag-move blocks directly (works while playing and editing)
-      if (e.code === 'KeyQ') app.levelEditor.enableDragMove();
+      // Hold to drag-move blocks directly (works while playing and editing)
+      if (keybinds.matchesCode(e, 'editorDragMove')) app.levelEditor.enableDragMove();
 
       if (app.play == true) {
-        if (e.code == 'Escape' || e.code == 'KeyE') {
+        // Exit Level also pauses here, since leaving a playtest returns to the editor
+        if (keybinds.matches(e, 'pause') || keybinds.matches(e, 'exitLevel')) {
           e.preventDefault();
           pauseLevel();
         }
-        else if (e.code == 'KeyA' || e.code == 'ArrowLeft') {
+        else if (keybinds.matches(e, 'moveLeft')) {
           app.player.setControls('left', -1);
         }
-        else if (e.code == 'KeyD' || e.code == 'ArrowRight') {
+        else if (keybinds.matches(e, 'moveRight')) {
           app.player.setControls('right', 1);
         }
-        else if (e.code == 'KeyR') {
+        else if (keybinds.matches(e, 'retry')) {
           app.level.retryLevel();
         }
-        else if (e.code == 'KeyC') {
+        else if (keybinds.matches(e, 'respawn')) {
           app.player.restart();
         }
         else {
           if (e.code == 'ArrowUp') e.preventDefault(); // Don't also scroll the multiplayer chat
-          if (isInputEnabled.value === true && jumpKeys.includes(e.code)) {
+          if (isInputEnabled.value === true && (keybinds.matches(e, 'jump') || keybinds.matches(e, 'jumpAlt'))) {
             // Jump if one of the keys is pressed
             app.player.jump();
           }
@@ -830,101 +864,18 @@
         }
       }
       else {
-        // Any key other than B/N invalidates a pending "B,_" chord immediately, so a stale wait never lingers.
-        if (e.code !== 'KeyB' && e.code !== 'KeyN' && app.levelEditor.chordPending !== null) {
-          app.levelEditor.chordPending = null;
-          window.dispatchEvent(new CustomEvent('flipChordCleared'));
-        }
+        var action = null;
 
-        if (e.code == 'Digit0') {
-          app.levelEditor.resetZAxis();
+        // A pending flip takes the next key: a flip key picks the plane, any other key lapses it and is handled normally
+        if (app.levelEditor.chordPending !== null) {
+          action = keybinds.findMatch(e, EDITOR_CHORD_ACTIONS);
+          app.levelEditor.clearFlipChord();
         }
-        else if (e.code == 'Escape' || e.code == 'KeyE') {
-          e.preventDefault();
-          exitLevel();
-        }
-        else if (e.code == 'KeyD') {
-          duplicateSelectedObject();
-        }
-        else if (e.code == 'KeyG' || e.code == 'KeyT') {
-          setTransformMode({ detail: 'translate' });
-        }
-        else if (e.code == 'KeyF') {
-          setTransformMode({ detail: 'putty' });
-        }
-        else if (e.code == 'KeyR') {
-          // Toggle rotation axis visibility before setting mode
-          if (app.levelEditor.controlsTransform.mode == 'rotate') {
-            app.levelEditor.controlsTransform.showAll = !app.levelEditor.controlsTransform.showAll;
-          }
-          setTransformMode({ detail: 'rotate' });
-        }
-        else if (e.code == 'KeyS') {
-          if (e.ctrlKey == true) {
-            e.preventDefault();
-            app.levelEditor.saveLevel();
-          }
-          else if (app.levelEditor.isMultiselectTransform() && app.levelEditor.selectedMode === 'scale') {
-            app.levelEditor.cycleMultiselectScaleMode();
-            updateScaleLockRow();
-          }
-          else setTransformMode({ detail: 'scale' });
-        }
-        else if (e.code == 'KeyX') {
-          app.levelEditor.deleteSelectedObject();
-        }
-        else if (e.code == 'KeyZ' && e.ctrlKey) {
-          if (e.shiftKey == false) app.levelEditor.undo();
-          if (e.shiftKey == true) app.levelEditor.redo();
-        }
-        // Toggle intangibility (Ctrl/Cmd-guarded)
-        else if (e.code == 'KeyK' && e.ctrlKey == false && e.metaKey == false) {
-          if (app.levelEditor.isMultiselectTransform()) app.levelEditor.toggleGroupIntangibility();
-          else app.levelEditor.toggleIntangibility();
-        }
-        // Confirm / cancel the active exclusive action
-        else if (e.code == 'KeyC' && app.levelEditor.canConfirmAction()) {
-          app.levelEditor.confirmAction();
-        }
-        else if (e.code == 'KeyV') {
-          app.levelEditor.cancelAction();
-        }
-        // Arm the select-block-type submode (Ctrl/Cmd-guarded vs "select all")
-        else if (e.code == 'KeyA' && e.ctrlKey == false && e.metaKey == false) {
-          app.levelEditor.enterSelectBlockTypeMode();
-        }
-        // Multiselect toggle
-        else if (e.code == 'KeyM' && e.ctrlKey == false && e.metaKey == false) {
-          app.levelEditor.toggleMultiselect();
-        }
-        // Flip chord (B,B = XZ, B,N = YZ); repeat-guarded so held-key auto-repeat can't flood history.
-        else if (e.code == 'KeyB' && e.ctrlKey == false && e.metaKey == false && e.repeat == false) {
-          app.levelEditor.handleChordB();
-        }
-        else if (e.code == 'KeyN' && e.ctrlKey == false && e.metaKey == false && e.repeat == false) {
-          if (e.shiftKey == true) {
-            app.levelEditor.deselectCurrentObject();
-          }
-          else {
-            app.levelEditor.handleChordN();
-          }
-        }
-        else if (e.code == 'BracketLeft') {
-          app.levelEditor.resetCameraZRotation();
-        }
-        else if (e.code == 'BracketRight') {
-          openSetCameraPositionPopup();
-        }
-        else if (e.code == 'Comma' && e.ctrlKey == false && e.metaKey == false) {
-          app.levelEditor.cycleSnapMode();
-        }
-        else if (e.code == 'Period' && e.ctrlKey == false && e.metaKey == false) {
-          app.levelEditor.armCustomPivot();
-        }
-        // Open the command palette (default prevented so the "p" isn't typed into its search)
-        else if (e.code == 'KeyP' && e.ctrlKey == false && e.metaKey == false) {
-          e.preventDefault();
-          commandPaletteVisible.value = true;
+        if (action == null) action = keybinds.findMatch(e, EDITOR_KEYDOWN_ACTIONS);
+
+        if (action != null && (e.repeat !== true || NO_REPEAT_ACTIONS.includes(action) == false)) {
+          e.preventDefault(); // Ex: Ctrl+S saving the page, or the palette key being typed into its search
+          EDITOR_ACTIONS[action]();
         }
       }
     }
@@ -935,19 +886,19 @@
   function keyup(e) {
     // Clear key state and release the editor's Shift-driven modes.
     app.levelEditor.keys[e.code] = false;
-    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') app.levelEditor.controlsPutty.lockRotation = false;
-    if (e.code === 'KeyQ') app.levelEditor.disableDragMove();
+    if (keybinds.matchesCode(e, 'editorShiftModifier')) app.levelEditor.controlsPutty.lockRotation = false;
+    if (keybinds.matchesCode(e, 'editorDragMove')) app.levelEditor.disableDragMove();
 
-    // Releasing "A" commits the block-type picker's currently hovered tile.
-    if (e.code === 'KeyA' && app.levelEditor.exclusiveAction?.name === 'select-block-type') {
+    // Releasing the picker key commits the block-type picker's currently hovered tile.
+    if (keybinds.matchesCode(e, 'editorBlockTypePicker') && app.levelEditor.exclusiveAction?.name === 'select-block-type') {
       app.levelEditor.exitSelectBlockTypeMode();
     }
 
     // Stop player movement (during play).
-    if (e.code == 'KeyA' || e.code == 'ArrowLeft') {
+    if (keybinds.matchesCode(e, 'moveLeft')) {
       app.player.setControls('left', 0);
     }
-    else if (e.code == 'KeyD' || e.code == 'ArrowRight') {
+    else if (keybinds.matchesCode(e, 'moveRight')) {
       app.player.setControls('right', 0);
     }
 
@@ -1069,8 +1020,8 @@
         <div class="operations-section">
           <a class="item" :class="{ selected: selectedMode == 'translate'}" @click="setTransformMode({ detail: 'translate' })" title="Move (T or G)"><ThemedIcon src="./svg/move.svg" /></a>
           <a class="item" :class="{ selected: selectedMode == 'scale'}" @click="setTransformMode({ detail: 'scale' })" title="Scale (S)"><ThemedIcon src="./svg/scale-out-x.svg" /></a>
-          <a class="item" :class="{ selected: selectedMode == 'rotate'}" @click="keydown({ code: 'KeyR' });" title="Rotate (R)"><ThemedIcon src="./svg/rotate-clockwise.svg" /></a>
-          <a class="item" :class="{ selected: selectedMode == 'putty'}" @click="keydown({ code: 'KeyF' });" title="Putty (F)"><ThemedIcon src="./svg/putty.svg" /></a>
+          <a class="item" :class="{ selected: selectedMode == 'rotate'}" @click="EDITOR_ACTIONS.editorRotateTool()" title="Rotate (R)"><ThemedIcon src="./svg/rotate-clockwise.svg" /></a>
+          <a class="item" :class="{ selected: selectedMode == 'putty'}" @click="EDITOR_ACTIONS.editorPuttyTool()" title="Putty (F)"><ThemedIcon src="./svg/putty.svg" /></a>
           <a class="item" @click="duplicateSelectedObject" title="Duplicate (D)"><ThemedIcon src="./svg/duplicate.svg" /></a>
           <a class="item" @click="deleteSelectedObject" title="Delete (X)"><ThemedIcon src="./svg/trash.svg" /></a>
         </div>

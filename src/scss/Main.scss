@@ -833,6 +833,35 @@
           .wrap {
             flex-wrap: wrap;
           }
+
+          // Keybinds tab: action label, then its two fixed-width key buttons
+          .keybind-row {
+            gap: 0.5em;
+
+            & + .keybind-row { margin-top: 0.25em; } // Small space between rows
+
+            label {
+              flex-grow: 1;
+              word-break: normal;
+
+              .keybind-warning { font-size: calc(var(--theme-icon-scale, 1) * 1em); } // Smaller than the other settings badges
+            }
+
+            .keybind-button {
+              flex: 0 0 7em;
+              overflow: hidden;
+              text-overflow: ellipsis;
+
+              &.empty { opacity: 0.5; }
+
+              &.waiting {
+                background-color: var(--theme-option-accent-color-2, #FFC24C);
+                color: var(--theme-accent-color, #EB2B6D);
+                opacity: 1;
+                text-shadow: none;
+              }
+            }
+          }
         }
 
         button {

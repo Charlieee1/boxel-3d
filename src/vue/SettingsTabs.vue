@@ -19,6 +19,10 @@
       <label>{{ i18n.t('settings.level_editor.title') }}</label>
       <span class="material-symbols-rounded">construction</span>
     </div>
+    <div class="tab" :class="{ 'selected': tab == 'keybinds' }" @click="$emit('changeTab', 'keybinds');">
+      <label>{{ i18n.t('settings.keybinds.title') }}</label>
+      <span class="material-symbols-rounded">gamepad</span>
+    </div>
     <div class="tab" :class="{ 'selected': tab == 'graphics' }" @click="$emit('changeTab', 'graphics');">
       <label>{{ i18n.t('settings.graphics.title') }}</label>
       <span class="material-symbols-rounded">visibility</span>

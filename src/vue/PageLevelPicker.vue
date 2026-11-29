@@ -1,4 +1,5 @@
 <script setup>
+  import * as keybinds from '../js/Keybinds.js';
   import { ref, toRaw, onBeforeMount, onMounted, onUnmounted } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { Utility } from '../js/Utility.js';
@@ -168,13 +169,13 @@
   function keydown(e) {
     // Ignore events from inputs
     if (e.target.value == null) {
-      var jumpKeys = ['Space', 'Enter', 'ArrowUp', 'KeyW'];
-      if (jumpKeys.indexOf(e.code) > -1) {
+      // "Select / Confirm" or the carousel-only select keys
+      if (keybinds.matches(e, 'menuConfirm') || keybinds.matches(e, 'menuCarouselSelect')) {
         e.preventDefault(); // Prevent scrolling
         playSelectedItem();
       }
       
-      if (e.code == 'Escape' || e.code == 'KeyE') {
+      if (e.code == 'Escape' || keybinds.matches(e, 'menuBack')) {
         e.preventDefault();
         exitLevelPicker();
       }

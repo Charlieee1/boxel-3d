@@ -1,6 +1,7 @@
 <script setup>
   import { onBeforeMount, onMounted, onUnmounted, ref, toRaw, watch } from 'vue';
   import { Utility } from '../js/Utility.js';
+  import * as keybinds from '../js/Keybinds.js';
 
   // Define items for carousel
   const props = defineProps({
@@ -110,10 +111,10 @@
   function keydown(e) {
     // Ignore events from inputs
     if (e.target.value == null) {
-      if (e.code == 'KeyA' || e.code == 'ArrowLeft') {
+      if (keybinds.matches(e, 'menuPrevious')) {
         selectPrev();
       }
-      else if (e.code == 'KeyD' || e.code == 'ArrowRight') {
+      else if (keybinds.matches(e, 'menuNext')) {
         selectNext();
       }
     }

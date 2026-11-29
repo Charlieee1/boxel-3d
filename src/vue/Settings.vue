@@ -1,6 +1,7 @@
 <script setup>
   import { ref, onMounted, onUnmounted } from 'vue';
   import { useI18n } from 'vue-i18n';
+  import * as keybinds from '../js/Keybinds.js';
   import SettingsTabs from './SettingsTabs.vue';
   import SettingsPanelGeneral from './SettingsPanelGeneral.vue';
   import SettingsPanelGraphics from './SettingsPanelGraphics.vue';
@@ -8,6 +9,7 @@
   import SettingsPanelMultiplayer from './SettingsPanelMultiplayer.vue';
   import SettingsPanelLevelEditor from './SettingsPanelLevelEditor.vue';
   import SettingsPanelAudio from './SettingsPanelAudio.vue';
+  import SettingsPanelKeybinds from './SettingsPanelKeybinds.vue';
   import SettingsPanelData from './SettingsPanelData.vue';
   import SettingsPanelLanguage from './SettingsPanelLanguage.vue';
 
@@ -97,9 +99,9 @@
 
   function keydown(e) {
     if (isOpen.value == true) {
+      if (keybinds.isCapturing()) return; // The keybinds tab is waiting for a key, so it owns this press
       if (e.target.tagName != 'INPUT' && e.target.tagName != 'TEXTAREA') {
-        var exitKeys = ['Escape', 'KeyE'];
-        if (exitKeys.indexOf(e.code) > -1) {
+        if (e.code == 'Escape' || keybinds.matches(e, 'menuBack')) {
           // Close popup, and stop the key reaching pages/popups underneath (ex: Escape pausing or exiting them)
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -134,6 +136,26 @@
     callback();
   }
 
+  // Keybinds tab: puts every action back on its default keys
+  function resetKeybinds() {
+    var storageSettings = app.storage.getSettings();
+    if (storageSettings.lastSaved != settings.value.lastSaved) settings.value = storageSettings;
+    settings.value.keybinds = keybinds.getDefaultKeybinds();
+    app.updateSettings(settings.value);
+  }
+
+  // Keybinds tab: sets one of an action's two slots (null clears it)
+  function updateKeybind(id, slot, binding) {
+    // Reload if settings were saved elsewhere since opening, so only this change is applied
+    var storageSettings = app.storage.getSettings();
+    if (storageSettings.lastSaved != settings.value.lastSaved) settings.value = storageSettings;
+
+    var bindings = [...(settings.value.keybinds[id] || [null, null])];
+    bindings[slot] = binding;
+    settings.value.keybinds[id] = bindings;
+    app.updateSettings(settings.value);
+  }
+
   onMounted(function() {
     addEventListeners();
   });
@@ -152,6 +174,7 @@
         <div class="content compact">
           <SettingsPanelGeneral :settings="settings" v-show="tab == 'general'" @updateSettings="updateSettings" />
           <SettingsPanelAudio :settings="settings" v-show="tab == 'audio'" @updateSettings="updateSettings" />
+          <SettingsPanelKeybinds :settings="settings" v-show="tab == 'keybinds'" @updateKeybind="updateKeybind" @resetKeybinds="resetKeybinds" />
           <SettingsPanelGraphics :settings="settings" v-show="tab == 'graphics'" @updateSettings="updateSettings" />
           <SettingsPanelTheme :settings="settings" v-show="tab == 'theme'" @updateSettings="updateSettings" />
           <SettingsPanelLevelEditor :settings="settings" v-show="tab == 'levelEditor'" @updateSettings="updateSettings" />

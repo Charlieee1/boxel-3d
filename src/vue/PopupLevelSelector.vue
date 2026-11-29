@@ -2,6 +2,7 @@
   import { computed, nextTick, onMounted, onUnmounted, ref, toRaw } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { Utility } from '../js/Utility.js';
+  import * as keybinds from '../js/Keybinds.js';
   import { levels as levelData, themes as themeData } from '../js/Data.js';
   
   // Initialize attributes
@@ -102,13 +103,12 @@
     if (isOpen.value == true) {
       // Disable key bindings while using input
       if (e.target.tagName != 'INPUT') {
-        var jumpKeys = ['Space', 'Enter'];
-        if (jumpKeys.indexOf(e.code) > -1) {
+        if (keybinds.matches(e, 'menuConfirm')) {
           e.preventDefault(); // Prevent scrolling
           playSelectedLevel();
         }
   
-        if (e.code == 'Escape') {
+        if (e.code == 'Escape' || keybinds.matches(e, 'menuBack')) {
           closeLevelSelectorPopup();
         }
       }

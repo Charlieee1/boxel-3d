@@ -5,6 +5,7 @@ import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { runBackwardsCompatibility } from './BackwardsCompatibility.js';
 import { convertLevel } from './LevelCompatibility.js';
 import { getPresetTheme } from './ThemePresets.js';
+import { getDefaultKeybinds } from './Keybinds.js';
 
 class StorageManager {
   constructor() {
@@ -291,6 +292,7 @@ class StorageManager {
       language: 'en',
       levelPacks: 'https://raw.githubusercontent.com/Charlieee1/Boxel-3d-Mods/refs/heads/main/community-levels/community-levels.json',
       selectedLevel: 1,
+      keybinds: getDefaultKeybinds(), // Action id -> [slot 1, slot 2], see Keybinds.js
       levelEditor: {
         autosave: 0,
         snap: 8,

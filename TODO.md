@@ -20,7 +20,6 @@
 - Deterministic mode fine-control settings
 - Cap FPS to 60 (disable interpolation)
 - Clean thumbnails setting
-- Keybinds
 
 # QOL
 - Lines from teleport blocks to destinations
@@ -28,6 +27,7 @@
   - For level editor, setting
 - Show only levels not completed by player in level select menu
 - Pre-load next level
+- Rewrite matter.js into rust
 
 # Extra features
 - Gravity preservation glitch working for campaign levels
@@ -58,3 +58,6 @@
     - Visibility
     - Level-specific UI
 - True 3d physics
+- 3d gameplay
+  - Mouse look
+  - Platformer in 4 directions

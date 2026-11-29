@@ -1,5 +1,6 @@
 <script setup>
   import { onMounted, onUnmounted } from 'vue';
+  import * as keybinds from '../js/Keybinds.js';
 
   const props = defineProps({
     title: { type: String, default: null },
@@ -18,7 +19,7 @@
   function keydown(e) {
     if (props.modelValue != true) return;
     var isTyping = e.target.tagName == 'INPUT' || e.target.tagName == 'TEXTAREA';
-    if (e.code === 'Escape' || (e.code === 'KeyE' && !isTyping)) {
+    if (e.code === 'Escape' || (keybinds.matches(e, 'menuBack') && !isTyping)) {
       // Close popup, and stop the key reaching the page underneath (ex: Escape/E exiting the level editor)
       e.preventDefault();
       e.stopImmediatePropagation();

@@ -485,8 +485,8 @@ class Player extends Cube {
           text: 'popup.text.seconds',
           description: hasNewScore ? 'popup.description.new_record' : null,
           inputs: [
-            { value: 'popup.button.retry', type: 'button', class: 'retry', shortcut: 'KeyR', callback: function() { app.level.retryLevel(); window.dispatchEvent(new CustomEvent('closePopup')); }},
-            { value: 'popup.button.continue', type: 'button', shortcut: 'Space', callback: function() { app.level.exitLevel(); window.dispatchEvent(new CustomEvent('closePopup')); }}
+            { value: 'popup.button.retry', type: 'button', class: 'retry', shortcut: 'retry', callback: function() { app.level.retryLevel(); window.dispatchEvent(new CustomEvent('closePopup')); }},
+            { value: 'popup.button.continue', type: 'button', shortcut: 'menuConfirm', callback: function() { app.level.exitLevel(); window.dispatchEvent(new CustomEvent('closePopup')); }}
           ]
         }
       }));

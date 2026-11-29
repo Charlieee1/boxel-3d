@@ -2,6 +2,7 @@
   import { ref, nextTick, onMounted, onUnmounted } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { Utility } from '../js/Utility.js';
+  import * as keybinds from '../js/Keybinds.js';
   import ButtonCheckpoint from './ButtonCheckpoint.vue';
   import ButtonSettings from './ButtonSettings.vue';
   import Controls from './Controls.vue';
@@ -65,9 +66,9 @@
         class: 'pause',
         text: i18n.t('popup.text.paused'),
         inputs: [
-          { value: i18n.t('popup.button.exit'), type: 'button', shortcut: 'KeyE', callback: function(e) { app.exitCampaign(); }},
-          { value: i18n.t('popup.button.retry'), type: 'button', shortcut: 'KeyR', callback: function(e) { app.level.retryLevel(); }},
-          { value: i18n.t('popup.button.play'), type: 'button', shortcut: 'Space', callback: function(e) { app.resumeLevel(); }}
+          { value: i18n.t('popup.button.exit'), type: 'button', shortcut: 'exitLevel', callback: function(e) { app.exitCampaign(); }},
+          { value: i18n.t('popup.button.retry'), type: 'button', shortcut: 'retry', callback: function(e) { app.level.retryLevel(); }},
+          { value: i18n.t('popup.button.play'), type: 'button', shortcut: 'menuConfirm', callback: function(e) { app.resumeLevel(); }}
         ]
       }
     }));
@@ -118,33 +119,32 @@
     if (isClosed.value == true || isClosing.value === true) {
       // Ignore events from inputs
       if (e.target.value == null) {
-        if (e.code == 'Escape') {
+        if (keybinds.matches(e, 'pause')) {
           e.preventDefault();
           pauseLevel();
         }
-        else if (e.code == 'KeyE') {
+        else if (keybinds.matches(e, 'exitLevel')) {
           app.exitCampaign();
         }
-        else if (e.code == 'KeyR') {
+        else if (keybinds.matches(e, 'retry')) {
           app.level.retryLevel();
         }
-        else if (e.code == 'KeyC') {
+        else if (keybinds.matches(e, 'respawn')) {
           app.player.restart();
         }
-        else if (e.code == 'KeyA' || e.code == 'ArrowLeft') {
+        else if (keybinds.matches(e, 'moveLeft')) {
           if (app.play == true) {
             app.player.setControls('left', -1);
           }
         }
-        else if (e.code == 'KeyD' || e.code == 'ArrowRight') {
+        else if (keybinds.matches(e, 'moveRight')) {
           if (app.play == true) {
             app.player.setControls('right', 1);
           }
         }
         else {
-          var jumpKeys = ['Space', 'Enter', 'ArrowUp', 'KeyW'];
           if (e.code == 'ArrowUp') e.preventDefault(); // Don't also scroll the multiplayer chat
-          if (isInputEnabled.value === true && jumpKeys.indexOf(e.code) > -1) {
+          if (isInputEnabled.value === true && (keybinds.matches(e, 'jump') || keybinds.matches(e, 'jumpAlt'))) {
             // Jump if one of the keys is pressed
             app.player.jump();
           }
@@ -157,10 +157,10 @@
   }
 
   function keyup(e) {
-    if (e.code == 'KeyA' || e.code == 'ArrowLeft') {
+    if (keybinds.matchesCode(e, 'moveLeft')) {
       app.player.setControls('left', 0);
     }
-    else if (e.code == 'KeyD' || e.code == 'ArrowRight') {
+    else if (keybinds.matchesCode(e, 'moveRight')) {
       app.player.setControls('right', 0);
     }
   }

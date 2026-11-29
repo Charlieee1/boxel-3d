@@ -3,6 +3,7 @@ import { Body, Composite, Engine, World } from 'matter-js';
 import { PuttyControls } from './PuttyControls';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
+import * as keybinds from './Keybinds.js';
 
 // Scratch vector reused for world -> screen projection (multiselect marquee).
 const _screenVec = new Vector3();
@@ -85,7 +86,7 @@ class LevelEditor {
     this.puttyHovering = false; // Tracked from PuttyControls' hoveron/hoveroff, DragControls exposes no public getter
 
     // "B,B"/"B,N" chord: flip the selection. First "B" arms indefinitely; a following B or N completes it.
-    this.chordPending = null; // 'B' while armed, else null
+    this.chordPending = null; // 'flip' while armed, else null
 
     // ",": cycles vertex/end snapping mode ('normal' -> 'vertex' -> 'centre' -> 'normal'), overrides plain grid snap while not 'normal' (see keybinds.md).
     this.snapMode = 'normal';
@@ -1498,7 +1499,7 @@ class LevelEditor {
         // Select a new object on start click
         if (target && this.forceBuildEnabled == false) {
           // Copy selected object color to target color
-          if (e.shiftKey === true) {
+          if (keybinds.isHeld('editorShiftModifier', this.keys)) {
             // During a group transform, copy the clicked block's color onto every selected block (never the control block).
             if (this.isMultiselectTransform()) {
               var action = this.exclusiveAction;
@@ -1660,30 +1661,22 @@ class LevelEditor {
     }
   }
 
-  // "B" chord key: arms indefinitely; a second B flips XZ, otherwise the chord lapses (see keydown).
-  handleChordB() {
-    if (this.chordPending === 'B') {
-      this.chordPending = null;
-      window.dispatchEvent(new CustomEvent('flipChordCleared'));
-      this.flipSelection('xz');
-    }
-    else {
-      this.chordPending = 'B';
-      window.dispatchEvent(new CustomEvent('flipChordArmed'));
-    }
+  // "Start Flip" arms the flip chord indefinitely; the next key picks the plane or lapses it (see keydown).
+  armFlipChord() {
+    this.chordPending = 'flip';
+    window.dispatchEvent(new CustomEvent('flipChordArmed'));
   }
 
-  // "N": completes a pending "B,N" chord (flip YZ); alone, toggles force-build mode.
-  handleChordN() {
-    if (this.chordPending === 'B') {
-      this.chordPending = null;
-      window.dispatchEvent(new CustomEvent('flipChordCleared'));
-      this.flipSelection('yz');
-    }
-    else {
-      this.forceBuildEnabled = !this.forceBuildEnabled;
-      window.dispatchEvent(new CustomEvent(this.forceBuildEnabled ? 'forceBuildEnabled' : 'forceBuildDisabled'));
-    }
+  clearFlipChord() {
+    if (this.chordPending === null) return;
+    this.chordPending = null;
+    window.dispatchEvent(new CustomEvent('flipChordCleared'));
+  }
+
+  // "N" alone: toggles force-build mode.
+  toggleForceBuild() {
+    this.forceBuildEnabled = !this.forceBuildEnabled;
+    window.dispatchEvent(new CustomEvent(this.forceBuildEnabled ? 'forceBuildEnabled' : 'forceBuildDisabled'));
   }
 
   // "/" arms cut-out mode; requires a block already selected as the cut target.
@@ -2161,7 +2154,7 @@ class LevelEditor {
     }
     else {
       // Duplicate before saving
-      if (this.keys['ShiftLeft'] || this.keys['ShiftRight']) {
+      if (keybinds.isHeld('editorShiftModifier', this.keys)) {
         this.duplicateSelectedObject();
       }
     }
@@ -2243,7 +2236,7 @@ class LevelEditor {
     var target = app.selectedObject;
 
     // Update offset for duplication
-    if (this.keys['ShiftLeft'] || this.keys['ShiftRight']) {
+    if (keybinds.isHeld('editorShiftModifier', this.keys)) {
       this.duplicateOffset.copy(target.position).sub(target.position0);
     }
     else {
