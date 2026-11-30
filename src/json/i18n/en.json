@@ -173,6 +173,8 @@
       "debug_mode": "Debug Mode",
       "debug_badge": "Verified badge requires debug disabled",
       "developer_tools": "Developer Tools",
+      "max_fps": "Maximum FPS",
+      "max_fps_off": "No Cap",
       "quality": "Quality",
       "scale": "UI Scale",
       "show_fps": "Show FPS",

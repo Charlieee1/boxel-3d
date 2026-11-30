@@ -22,6 +22,7 @@ v2.9.4-m1.3.0
 - Added keybinds
 - Added clean thumbnails setting
 - Added drawing fast build mode
+- Added FPS cap setting
 
 v2.9.4-m1.2.4
 - Re-enabled checkpoint glitch

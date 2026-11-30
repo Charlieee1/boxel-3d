@@ -17,7 +17,9 @@
   - Level packs
   - Skins
 - Deterministic mode fine-control settings
-- Cap FPS to 60 (disable interpolation)
+- Allow using any old physics
+  - Disable interpolation
+  - Control interpolation frames separate from rendered frames
 
 # QOL
 - Lines from teleport blocks to destinations

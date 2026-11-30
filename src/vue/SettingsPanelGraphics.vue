@@ -97,6 +97,13 @@
         <label for="cleanThumbnails">{{ i18n.t('settings.graphics.clean_thumbnails') }}</label>
       </div>
       <div class="option">
+        <label for="maxFps">{{ i18n.t('settings.graphics.max_fps') }}</label>
+      </div>
+      <div class="option">
+        <input type="range" id="maxFps" data-setting="graphics.maxFps" min="0" max="240" step="10" :value="settings.graphics.maxFps" @input="$emit('updateSettings', $event)">
+        <label for="maxFps">{{ settings.graphics.maxFps == 0 ? i18n.t('settings.graphics.max_fps_off') : settings.graphics.maxFps }}</label>
+      </div>
+      <div class="option">
         <label for="zoom">
           <span v-if="!isZoomValid" class="material-symbols-rounded" :data-title="i18n.t('settings.graphics.zoom_badge')">verified_off</span>
           <span v-if="zoomDisabled" class="material-symbols-rounded" :data-title="i18n.t('settings.graphics.zoom_disabled')">lock</span>

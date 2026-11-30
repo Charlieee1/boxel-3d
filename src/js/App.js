@@ -53,6 +53,8 @@ class App {
     this.lagTime = 0; // Anti-lag: physics time the engine loop dropped on slow frames, still to catch up
     this.lagBudget = 12; // Anti-lag: max milliseconds per frame spent on physics before catching up stops
     this.tickTime = 0; // Duration of the last physics tick (ms)
+    this.renderTimestamp = 0; // Max FPS: when the last capped render was due
+    this.renderDelta = 0; // Max FPS: frame time gathered since the last render
     this.then = new Date().getTime();
     this.now = this.then;
     this.delta = 0;
@@ -177,7 +179,7 @@ class App {
 
     // Add physics & render loops
     this.interval.add(loop => this.updateEngine(loop), 1000 / 60);
-    this.interval.add(loop => { this.updateAntiLag(loop); this.updateRender(loop); }); // Only real frames catch up
+    this.interval.add(loop => { this.updateAntiLag(loop); this.updateCappedRender(loop); }); // Only real frames catch up
     this.interval.add(loop => this.updateNetwork(loop), 1000 / 8);
     this.multiplayer.setTick(8);
     this.interval.start();
@@ -235,6 +237,20 @@ class App {
       this.lagTime -= engineLoop.delay;
       this.updateEngine(engineLoop);
     }
+  }
+
+  // Max FPS: skip rendering until the cap's frame time has passed, physics and anti-lag still run every frame
+  updateCappedRender({ delta, alpha, timestamp }) {
+    this.renderDelta += delta;
+    var maxFps = this.storage.readSettings().graphics.maxFps;
+    if (maxFps > 0) {
+      var frameTime = 1000 / maxFps;
+      if (timestamp - this.renderTimestamp < frameTime - 1) return; // 1ms slack for rAF jitter
+      this.renderTimestamp += frameTime;
+      if (timestamp - this.renderTimestamp > frameTime) this.renderTimestamp = timestamp; // Resync after stalls instead of catching up
+    }
+    this.updateRender({ delta: this.renderDelta, alpha });
+    this.renderDelta = 0;
   }
 
   updateRender({ delta, alpha }) {

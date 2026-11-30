@@ -323,6 +323,7 @@ class StorageManager {
         backgroundMotion: true,
         cameraRotation: true,
         cleanThumbnails: false,
+        maxFps: 0,
         quality: 10,
         scale: 1,
         stats: false,
