@@ -2,6 +2,7 @@ import levels from '../json/levels.json';
 import themes from '../json/themes.json';
 import skins from '../json/skins.json';
 import mods from '../json/mods.json';
+import { storage, DEFAULT_LEVEL_PACKS_URL } from './StorageManager.js';
 
 // Format existing levels
 levels.packs.forEach(function(pack, i) {
@@ -27,14 +28,9 @@ function isValidUrl(urlString) {
   }
 }
 
-const defaultLevelPacksUrl = 'https://raw.githubusercontent.com/Charlieee1/Boxel-3d-Mods/refs/heads/main/community-levels/community-levels.json';
-
 async function fetchLevelPacks() {
-  // Get settings from local storage
-  const settings = JSON.parse(localStorage.getItem('settings') || '{}');
-
   // Load the default level pack when none has been set yet
-  const levelPacksSetting = settings?.levelPacks || defaultLevelPacksUrl;
+  const levelPacksSetting = storage.readSettings().levelPacks || DEFAULT_LEVEL_PACKS_URL;
 
   // Get list of URLs (and remove duplicates)
   const urls = [...new Set(levelPacksSetting.split(/\r?\n/))];
@@ -88,4 +84,55 @@ async function fetchLevelPacks() {
 
 fetchLevelPacks();
 
-export { levels, mods, skins, themes};
+// Pack and entry of a level, `target` matches an exact entry (titles can be duplicated), the last match wins
+function findLevel(title, target = null) {
+  var found = null;
+  var index = 0;
+  levels.packs.forEach(function(pack) {
+    pack.levels.forEach(function(level) {
+      if (target != null ? level === target : title == level.title) found = { pack: pack, level: level, index: index };
+      index++;
+    });
+  });
+  return found;
+}
+
+function getPackTheme(title, target = null) {
+  var found = findLevel(title, target);
+  return found ? themes[found.pack.theme] : undefined;
+}
+
+function getDescriptionByTitle(title, target = null) {
+  var found = findLevel(title, target);
+  return found ? found.level.description : undefined;
+}
+
+function getAuthorByTitle(title, target = null) {
+  var found = findLevel(title, target);
+  return found ? found.level.author : undefined;
+}
+
+// Index of a level across all packs, -1 when not found
+function getLevelIndex(title, target = null) {
+  var found = findLevel(title, target);
+  return found ? found.index : -1;
+}
+
+// Inverse of getLevelIndex(), returns the level entry at a flattened index across all packs
+function getLevelByIndex(index) {
+  return levels.packs.flatMap(pack => pack.levels)[index];
+}
+
+// Community levels live in the pack titled 'Level Packs' (see fetchLevelPacks)
+function isCommunityPack(pack) {
+  return pack.title === 'Level Packs';
+}
+
+function isFromCommunityPack(title, target = null) {
+  var communityPack = levels.packs.find(pack => isCommunityPack(pack));
+  if (communityPack == null) return false;
+  if (target != null) return communityPack.levels.includes(target); // Exact level, titles can be duplicated
+  return communityPack.levels.some(level => level.title === title);
+}
+
+export { levels, mods, skins, themes, getPackTheme, getDescriptionByTitle, getAuthorByTitle, getLevelIndex, getLevelByIndex, isCommunityPack, isFromCommunityPack };

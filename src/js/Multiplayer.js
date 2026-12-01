@@ -3,6 +3,7 @@ import { Player } from './entities/Player.js';
 import { Group as Tweens, Tween } from '@tweenjs/tween.js'
 import { Text } from './Text.js';
 import { convertSkinUrl } from './BackwardsCompatibility.js';
+import { getLevelIndex } from './Data.js';
 
 /*
   The Multiplayer class manages the 3D object states
@@ -85,6 +86,30 @@ class Multiplayer {
         this.updatePlayersFromHost(e.data);
       }
     }
+    // Host relays a guest's chat message to every guest, under the name the guest joined with
+    else if (e.data.type == 'message' && this.isHost()) {
+      this.sendToAll(Object.assign({}, e.data, { name: e.connection.metadata.name }));
+    }
+  }
+
+  // Sends data to every connection (host has many, guest has 1)
+  sendToAll(data) {
+    this.network.connections.forEach(function(connection) {
+      connection.send(data);
+    });
+  }
+
+  // Plays the level another player is on or linked in chat, returns whether it loaded
+  async loadPlayerLevel(options) {
+    var load = await app.playLevel(options);
+    if (load) {
+      // Update game state and progress
+      window.dispatchEvent(new CustomEvent('setPage', { detail: 'campaign' }));
+      var settings = app.storage.getSettings();
+      settings.selectedLevel = getLevelIndex(options.title) + 1;
+      app.updateSettings(settings);
+    }
+    return Boolean(load);
   }
 
   checkHeartbeat() {

@@ -6,7 +6,7 @@ import { Timer } from './Timer.js';
 import { Assets } from './Assets.js';
 import { Interval } from './Interval.js';
 import { Graphics } from './Graphics.js';
-import { StorageManager } from './StorageManager.js';
+import { storage } from './StorageManager.js';
 import { Collision } from './Collision.js';
 import { Background } from './Background.js';
 import { Level } from './Level.js';
@@ -23,6 +23,7 @@ import { Network } from './Network.js';
 import { setDeterministicMath } from './math/DeterministicMath.js';
 import themeSettings from '../json/themeSettings.json';
 import { getThemePreset } from './ThemePresets.js';
+import { getAuthorByTitle, getDescriptionByTitle, getPackTheme } from './Data.js';
 
 class App {
   constructor() {
@@ -35,7 +36,7 @@ class App {
     this.util = new Utility();
     this.state = 'home';
     this.animation = new Animation();
-    this.storage = new StorageManager();
+    this.storage = storage;
     this.updateMath(this.storage.getSettings()); // Before any physics body is built
     this.collision = new Collision();
     this.player = new Player({ x: 0, y: 0, z: 0 });
@@ -406,7 +407,7 @@ class App {
     this.updateCameraMotion(settings.graphics.cameraRotation, settings.graphics.backgroundMotion);
     this.updateCameraZoom(settings.invalidatingSettings.zoom);
     this.updateMath(settings);
-    this.applyThemeStyles(settings);
+    window.dispatchEvent(new CustomEvent('updateTheme', { detail: settings.theme })); // Main.vue applies the theme's CSS variables
     window.dispatchEvent(new CustomEvent('updateStatsVisibility'));
     window.dispatchEvent(new CustomEvent('updateScale', { detail: settings.graphics.scale }));
 
@@ -467,97 +468,6 @@ class App {
       var value = theme[key];
       if (typeof value !== 'number' || isNaN(value) || value < range.min || value > range.max) theme[key] = defaults[key];
     }
-  }
-
-  // Numeric theme setting as a CSS value, with its unit from themeSettings.json
-  getThemeValue(theme, key) {
-    return theme[key] + themeSettings[key].unit;
-  }
-
-  // Push current theme settings to CSS custom properties so Main.scss can consume them live
-  applyThemeStyles(settings) {
-    var root = document.documentElement.style;
-    var highlightColor = (settings.theme.editorIconHighlightColorIsExplicit && settings.theme.editorIconHighlightColor)
-      ? settings.theme.editorIconHighlightColor
-      : this.util.hexMidpoint('#000000', settings.theme.accentColor);
-
-    // Style switches from theme settings, read by Main.scss
-    document.documentElement.setAttribute('data-theme-flat-style', settings.theme.flatStyle == true);
-    document.documentElement.setAttribute('data-theme-shadows', settings.theme.shadows != false);
-
-    root.setProperty('--theme-bg-color-1', settings.theme.bgColor1);
-    root.setProperty('--theme-bg-color-2', settings.theme.bgColor2);
-    root.setProperty('--theme-bg-color-3', settings.theme.bgColor3);
-    // Scales each element's own vanilla rounding/icon size (see Main.scss), 1 = vanilla exactly
-    root.setProperty('--theme-corner-scale', this.getThemeValue(settings.theme, 'cornerRadius'));
-    root.setProperty('--theme-icon-scale', this.getThemeValue(settings.theme, 'iconSize'));
-    root.setProperty('--theme-accent-color', settings.theme.accentColor);
-    root.setProperty('--theme-option-accent-color', settings.theme.optionAccentColor);
-    root.setProperty('--theme-option-accent-color-2', settings.theme.optionAccentColor2);
-    root.setProperty('--theme-option-accent-color-2-alt', this.util.shadeHex(settings.theme.optionAccentColor2, 3, 0, 0));
-    root.setProperty('--theme-stats-icon-color', settings.theme.statsIconColor);
-    root.setProperty('--theme-button-color', settings.theme.buttonColor);
-    root.setProperty('--theme-control-color', settings.theme.controlColor);
-    root.setProperty('--theme-control-text-color', settings.theme.controlTextColor);
-    root.setProperty('--theme-uncompleted-level-color', settings.theme.uncompletedLevelColor);
-
-    // Home-button svg recolouring: each shade is the art's exact HSL offset from its element's one base colour
-    // Menu buttons can drop the art for a plain colour block instead
-    document.documentElement.setAttribute('data-theme-menu-button-art', settings.theme.menuButtonArt != false);
-    root.setProperty('--theme-menu-button-bg', this.util.hexToRgba(settings.theme.menuButtonColor, settings.theme.menuButtonOpacity));
-    root.setProperty('--theme-skins-bg-color', settings.theme.skinsBgColor);
-    root.setProperty('--theme-skins-bg-color-dark', this.util.shadeHex(settings.theme.skinsBgColor, -11.73, 0, 0));
-    root.setProperty('--theme-skins-bg-color-mid', this.util.shadeHex(settings.theme.skinsBgColor, -2.35, 0, 0));
-    root.setProperty('--theme-editor-button-bg-color', settings.theme.editorButtonBgColor);
-    root.setProperty('--theme-editor-button-crane-color', settings.theme.editorButtonCraneColor);
-    root.setProperty('--theme-editor-button-crane-color-light', this.util.shadeHex(settings.theme.editorButtonCraneColor, -0.1, 0, 11.6));
-    root.setProperty('--theme-editor-button-blocks-color', settings.theme.editorButtonBlocksColor);
-    root.setProperty('--theme-editor-button-blocks-color-light', this.util.shadeHex(settings.theme.editorButtonBlocksColor, -22.3, 0, 14.1));
-    root.setProperty('--theme-editor-button-blocks-color-lighter', this.util.shadeHex(settings.theme.editorButtonBlocksColor, -22, 0, 27.5));
-    var multiplayerBase = settings.theme.multiplayerBgColor;
-    var multiplayerShade1 = this.util.shadeHex(multiplayerBase, 0.3, 5.4, -11.8);
-    var multiplayerShade2 = this.util.shadeHex(multiplayerBase, 2, 28.2, -21.6);
-    var multiplayerShade3 = this.util.shadeHex(multiplayerBase, 8.8, 28.2, -26.5);
-    root.setProperty('--theme-multiplayer-bg-color', multiplayerBase);
-    root.setProperty('--theme-multiplayer-bg-color-shade-1', multiplayerShade1);
-    root.setProperty('--theme-multiplayer-bg-color-shade-2', multiplayerShade2);
-    root.setProperty('--theme-multiplayer-bg-color-shade-3', multiplayerShade3);
-    // Lightest layer at the back, reversing puts the darkest there instead
-    var multiplayerLayers = [multiplayerBase, multiplayerShade1, multiplayerShade2, multiplayerShade3];
-    if (settings.theme.reverseMultiplayerShades == true) multiplayerLayers.reverse();
-    root.setProperty('--theme-multiplayer-layer-1', multiplayerLayers[0]);
-    root.setProperty('--theme-multiplayer-layer-2', multiplayerLayers[1]);
-    root.setProperty('--theme-multiplayer-layer-3', multiplayerLayers[2]);
-    root.setProperty('--theme-multiplayer-layer-4', multiplayerLayers[3]);
-    root.setProperty('--theme-play-button-bg-color', settings.theme.playButtonBgColor);
-    root.setProperty('--theme-play-button-bg-color-dark', this.util.shadeHex(settings.theme.playButtonBgColor, 0.2, -17.2, -10.4));
-    root.setProperty('--theme-play-button-platform-color', settings.theme.playButtonPlatformColor);
-    root.setProperty('--theme-play-button-platform-color-dark', this.util.shadeHex(settings.theme.playButtonPlatformColor, 0.1, 0, -11.6));
-    root.setProperty('--theme-play-button-stripe-color', settings.theme.playButtonStripeColor);
-    root.setProperty('--theme-play-button-stripe-opacity', this.getThemeValue(settings.theme, 'playButtonStripeOpacity'));
-    root.setProperty('--theme-play-button-icon-color', settings.theme.playButtonIconColor);
-    root.setProperty('--theme-play-button-icon-shade-color', settings.theme.playButtonIconShadeColor);
-    root.setProperty('--theme-menu-bg-color-1', settings.theme.menuBgColor1);
-    root.setProperty('--theme-menu-bg-color-2', settings.theme.menuBgColor2);
-    root.setProperty('--theme-menu-bg-color-3', settings.theme.menuBgColor3);
-    root.setProperty('--theme-menu-bg-color-4', settings.theme.menuBgColor4);
-
-    root.setProperty('--theme-editor-toolbar-color-1', settings.theme.editorToolbarColor1);
-    root.setProperty('--theme-editor-toolbar-color-2', settings.theme.editorToolbarColor2);
-    root.setProperty('--theme-editor-toolbar-bg', this.util.hexToRgba(settings.theme.editorToolbarColor1, settings.theme.editorToolbarOpacity));
-    root.setProperty('--theme-editor-toolbar-bg-2', this.util.hexToRgba(settings.theme.editorToolbarColor2, settings.theme.editorToolbarOpacity));
-    root.setProperty('--theme-editor-icon-size', this.getThemeValue(settings.theme, 'editorIconSize'));
-    root.setProperty('--theme-editor-icon-deselected-color', settings.theme.editorIconDeselectedColor);
-    root.setProperty('--theme-editor-icon-selected-color', settings.theme.editorIconSelectedColor);
-    root.setProperty('--theme-editor-icon-highlight-color', this.util.hexToRgba(highlightColor, settings.theme.editorIconHighlightOpacity));
-    var iconShadowOpacity = settings.theme.shadows != false ? settings.theme.editorIconShadowOpacity : 0; // The Shadows switch turns these off too
-    root.setProperty('--theme-editor-icon-shadow-color', this.util.hexToRgba(settings.theme.editorIconShadowColor, iconShadowOpacity));
-    root.setProperty('--theme-editor-textbox-bg-color', settings.theme.editorTextboxBgColor);
-    root.setProperty('--theme-editor-textbox-font-color', settings.theme.editorTextboxFontColor);
-
-    // Translucent Popup group: every nested translucent "fancy popup" layer reuses this one bg colour, just stacked
-    root.setProperty('--theme-popup-bg', this.util.hexToRgba(settings.theme.popupBgColor, settings.theme.popupOpacity));
-    root.setProperty('--theme-popup-text-color', settings.theme.popupTextColor);
   }
 
   updateGravity(angle) { // between -1, and 1 directionally
@@ -753,11 +663,11 @@ class App {
       var storageSettings = this.storage.getSettings();
       var title = options.json.name;
       var source = options.source; // Exact level entry played from a menu, title lookups can't tell duplicates apart
-      var description = this.level.getDescriptionByTitle(title, source)
-      var author = options.json.properties.author || this.level.getAuthorByTitle(title, source); // Level's own author overrides the pack's
+      var description = getDescriptionByTitle(title, source)
+      var author = options.json.properties.author || getAuthorByTitle(title, source); // Level's own author overrides the pack's
       var theme = this.level.getTheme(options.json.properties.theme);
       var zoom = options.json.properties.zoom || storageSettings.invalidatingSettings.zoom;
-      if (theme == null) theme = this.level.getPackTheme(title, source);
+      if (theme == null) theme = getPackTheme(title, source);
       if (theme == null) theme = app.level.getTheme('classic');
       // Old Backgrounds: force the classic background and default block colour on every level
       var oldBackgrounds = storageSettings.theme.oldBackgrounds == true;

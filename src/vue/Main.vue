@@ -10,6 +10,7 @@
   import Multiplayer from './Multiplayer.vue';
   import Settings from './Settings.vue';
   import Popup from './Popup.vue';
+  import { applyThemeStyles } from '../js/ThemeStyles.js';
 
   // Conditionally render components
   var page = ref('home');
@@ -17,11 +18,13 @@
   function addEventListeners() {
     window.addEventListener('setPage', setPageFromEvent);
     window.addEventListener('updateScale', updateScale);
+    window.addEventListener('updateTheme', updateTheme);
   }
 
   function removeEventListeners() {
     window.removeEventListener('setPage', setPageFromEvent);
     window.removeEventListener('updateScale', updateScale);
+    window.removeEventListener('updateTheme', updateTheme);
   }
 
   function setPageFromEvent(e) {
@@ -33,11 +36,16 @@
     app.state = name;
   }
 
-  // Sets the shared UI em base (--ui-font-size, Main.scss), so overlays outside this element scale with the UI too
+  // Scales the shared UI em base (--ui-font-size, Main.scss), so overlays outside this element scale with the UI too
   function updateScale(e) {
     var root = document.documentElement.style;
-    if (e.detail < 1 || e.detail > 1) root.setProperty('--ui-font-size', (e.detail * 4) + 'vh');
-    else root.removeProperty('--ui-font-size');
+    if (e.detail < 1 || e.detail > 1) root.setProperty('--ui-scale', e.detail);
+    else root.removeProperty('--ui-scale');
+  }
+
+  // Theme colours and switches reach Main.scss as CSS variables
+  function updateTheme(e) {
+    applyThemeStyles(e.detail);
   }
 
   // Run function after being mounted (visible)

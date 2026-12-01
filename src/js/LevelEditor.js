@@ -778,7 +778,6 @@ class LevelEditor {
 
     // Only the marquee stage draws a rectangle; in refine a left-drag is just a camera pan.
     if (this.isMultiselectMarquee()) {
-      this.showMarquee();
       this.updateMarqueeRect(m.x1, m.y1, m.x2, m.y2);
       this.setMultiselectSelection(this.objectsInScreenRect(m.x1, m.y1, m.x2, m.y2));
     }
@@ -897,36 +896,17 @@ class LevelEditor {
     delete obj._msOriginalColor;
   }
 
-  // ----- Marquee overlay (a plain DOM rectangle in screen space) -----
-
-  ensureMarqueeElement() {
-    if (this.marqueeElement) return this.marqueeElement;
-    var el = document.createElement('div');
-    el.style.position = 'fixed';
-    el.style.border = '1px solid #00ffff';
-    el.style.background = 'rgba(0, 255, 255, 0.15)';
-    el.style.pointerEvents = 'none';
-    el.style.zIndex = '9999';
-    el.style.display = 'none';
-    document.body.appendChild(el);
-    this.marqueeElement = el;
-    return el;
-  }
-
-  showMarquee() {
-    this.ensureMarqueeElement().style.display = 'block';
-  }
+  // ----- Marquee overlay (drawn by LevelEditorOverlay.vue) -----
 
   updateMarqueeRect(x1, y1, x2, y2) {
-    var el = this.ensureMarqueeElement();
-    el.style.left = Math.min(x1, x2) + 'px';
-    el.style.top = Math.min(y1, y2) + 'px';
-    el.style.width = Math.abs(x2 - x1) + 'px';
-    el.style.height = Math.abs(y2 - y1) + 'px';
+    this.marqueeVisible = true;
+    window.dispatchEvent(new CustomEvent('setMarquee', { detail: { x1, y1, x2, y2 } }));
   }
 
   hideMarquee() {
-    if (this.marqueeElement) this.marqueeElement.style.display = 'none';
+    if (this.marqueeVisible != true) return;
+    this.marqueeVisible = false;
+    window.dispatchEvent(new CustomEvent('setMarquee', { detail: null }));
   }
 
   // ----- Transform stage: translucent control block + proportional remap -----
@@ -1481,21 +1461,11 @@ class LevelEditor {
     this.renderGrid();
   }
 
-  // ----- Visual grid (level editor only): a 2D canvas overlay drawn at app.BOX_SIZE spacing on the current Z plane -----
+  // ----- Visual grid (level editor only): drawn at app.BOX_SIZE spacing on the current Z plane, into LevelEditorOverlay.vue's canvas -----
 
-  ensureGridCanvas() {
-    if (this.gridCanvas) return this.gridCanvas;
-    var canvas = document.createElement('canvas');
-    canvas.className = 'level-editor-grid';
-    canvas.style.position = 'fixed';
-    canvas.style.top = '0';
-    canvas.style.left = '0';
-    canvas.style.pointerEvents = 'none';
-    canvas.style.zIndex = '0';
-    document.body.appendChild(canvas);
+  setGridCanvas(canvas) {
     this.gridCanvas = canvas;
     this.gridContext = canvas.getContext('2d');
-    return canvas;
   }
 
   // Unprojects a screen point (pixels) onto the world plane z = planeZ
@@ -1512,7 +1482,8 @@ class LevelEditor {
   renderGrid() {
     var settings = app.storage.readSettings();
     var visible = settings.levelEditor.visualGrid === true && (app.state == 'level-editor' || app.state == 'level-manager') && app.play == false;
-    var canvas = this.ensureGridCanvas();
+    var canvas = this.gridCanvas;
+    if (canvas == null) return;
     canvas.style.display = visible ? 'block' : 'none';
     if (visible == false) return;
 
@@ -2003,7 +1974,7 @@ class LevelEditor {
 
     blocks.forEach(obj => obj.visible = false);
     this.setOrbitInteractionEnabled(false);
-    this.showChainSettleOverlay();
+    window.dispatchEvent(new CustomEvent('chainSettleStarted')); // Loading overlay, see LevelEditorOverlay.vue
 
     // Chain-linked pairs are exactly (within 1e-6) coincident at their shared points by design (see
     // linkBlockPair) - nudge each dynamic block's body a hair off that shared point, in a distinct direction
@@ -2054,7 +2025,7 @@ class LevelEditor {
       delete obj._chainOriginalCollisionGroup;
     });
 
-    this.hideChainSettleOverlay();
+    window.dispatchEvent(new CustomEvent('chainSettleEnded'));
     this.setOrbitInteractionEnabled(true);
     // Every candidate's own origin now holds its final baked position/rotation/scale/static state (above) -
     // resetLevel() cleanly returns the whole level (chain blocks and everything else) to that baseline,
@@ -2062,50 +2033,6 @@ class LevelEditor {
     app.level.resetLevel();
     app.levelHistory.save('Created chain');
     this.cleanupMultiselect();
-  }
-
-  // ----- Chain settle loading overlay (a plain DOM overlay - mirrors ensureMarqueeElement's raw-DOM pattern,
-  // no Vue involved) - translucent, no buttons/interaction, just animated white "Loading..." text. Class
-  // 'popup' piggybacks on the existing isEditorPopupOpen() gate (see canPerformEditorAction/canConfirmAction)
-  // so no other editor action can start while it's showing, on top of the action.confirm/cancel no-ops above. -----
-
-  ensureChainSettleOverlay() {
-    if (this.chainSettleOverlay) return this.chainSettleOverlay;
-    var el = document.createElement('div');
-    el.className = 'popup';
-    el.style.position = 'fixed';
-    el.style.inset = '0';
-    el.style.display = 'none';
-    el.style.alignItems = 'center';
-    el.style.justifyContent = 'center';
-    el.style.background = 'rgba(0, 0, 0, 0.5)';
-    el.style.zIndex = '9999';
-    el.style.pointerEvents = 'none';
-    var text = document.createElement('div');
-    text.style.color = '#ffffff';
-    text.style.fontSize = '1.5em';
-    text.style.fontFamily = 'Comfortaa-Bold'; // match the app's standard UI font (.ui-origin), not appended inside it
-    document.body.appendChild(el);
-    el.appendChild(text);
-    this.chainSettleOverlay = el;
-    this.chainSettleOverlayText = text;
-    return el;
-  }
-
-  showChainSettleOverlay() {
-    var el = this.ensureChainSettleOverlay();
-    el.style.display = 'flex';
-    var dots = 0;
-    this.chainSettleOverlayText.textContent = 'Loading';
-    this.chainSettleOverlayInterval = setInterval(() => {
-      dots = (dots + 1) % 4;
-      this.chainSettleOverlayText.textContent = 'Loading' + '.'.repeat(dots);
-    }, 400);
-  }
-
-  hideChainSettleOverlay() {
-    if (this.chainSettleOverlay) this.chainSettleOverlay.style.display = 'none';
-    if (this.chainSettleOverlayInterval) { clearInterval(this.chainSettleOverlayInterval); this.chainSettleOverlayInterval = null; }
   }
 
   // Checkpoint property panel "Set as start position" button: session-only playtest override, never serialized

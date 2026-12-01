@@ -2,7 +2,7 @@
   import { ref, nextTick, onMounted, onUnmounted } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { Utility } from '../js/Utility.js';
-  import * as keybinds from '../js/Keybinds.js';
+  import { gameplayKeydown, gameplayKeyup } from '../js/GameplayKeys.js';
   import ButtonCheckpoint from './ButtonCheckpoint.vue';
   import ButtonSettings from './ButtonSettings.vue';
   import Controls from './Controls.vue';
@@ -119,50 +119,13 @@
     if (isClosed.value == true || isClosing.value === true) {
       // Ignore events from inputs
       if (e.target.value == null) {
-        if (keybinds.matches(e, 'pause')) {
-          e.preventDefault();
-          pauseLevel();
-        }
-        else if (keybinds.matches(e, 'exitLevel')) {
-          app.exitCampaign();
-        }
-        else if (keybinds.matches(e, 'retry')) {
-          app.level.retryLevel();
-        }
-        else if (keybinds.matches(e, 'respawn')) {
-          app.player.restart();
-        }
-        else if (keybinds.matches(e, 'moveLeft')) {
-          if (app.play == true) {
-            app.player.setControls('left', -1);
-          }
-        }
-        else if (keybinds.matches(e, 'moveRight')) {
-          if (app.play == true) {
-            app.player.setControls('right', 1);
-          }
-        }
-        else {
-          if (e.code == 'ArrowUp') e.preventDefault(); // Don't also scroll the multiplayer chat
-          if (isInputEnabled.value === true && (keybinds.matches(e, 'jump') || keybinds.matches(e, 'jumpAlt'))) {
-            // Jump if one of the keys is pressed
-            app.player.jump();
-          }
-
-          // Enable input immediately
-          isInputEnabled.value = true;
-        }
+        gameplayKeydown(e, { pause: pauseLevel, exit: () => app.exitCampaign(), isInputEnabled });
       }
     }
   }
 
   function keyup(e) {
-    if (keybinds.matchesCode(e, 'moveLeft')) {
-      app.player.setControls('left', 0);
-    }
-    else if (keybinds.matchesCode(e, 'moveRight')) {
-      app.player.setControls('right', 0);
-    }
+    gameplayKeyup(e);
   }
 
   function getHighScore() {

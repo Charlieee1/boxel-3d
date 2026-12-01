@@ -2,6 +2,7 @@
   import { ref, nextTick, onMounted, onUnmounted } from 'vue';
   import { useI18n } from 'vue-i18n';
   import sanitizeHtml from 'sanitize-html';
+  import { getDescriptionByTitle } from '../js/Data.js';
 
   const i18n = useI18n({ useScope: 'global' });
   var tab = ref('chat');
@@ -142,17 +143,8 @@
   
   function onConnectionData(e) {
     if (e.data.type == 'message') {
-      // Add message to messages
+      // Add message to messages (the host relays it in Multiplayer.js)
       addMessage(e.data);
-      
-      // Send all guests the message
-      if (isHost()) {
-        // Send guest message to other guests
-        e.data.name = e.connection.metadata.name;
-        app.network.connections.forEach(function(connection) {
-          connection.send(e.data);
-        });
-      }
     }
     else if (e.data.type == 'players') {
       // Update players from multiplayer players list
@@ -184,7 +176,7 @@
   function onLevelFinish(e) {
     var time = e.detail.time;
     var title = e.detail.level;
-    var description = app.level.getDescriptionByTitle(title);
+    var description = getDescriptionByTitle(title);
     var settings = app.storage.getSettings();
     var data = {
       type: 'message',
@@ -231,10 +223,8 @@
       }
     }
 
-    // Send message to all connections (host has many, guest has 1)
-    app.network.connections.forEach(function(connection) {
-      connection.send(data);
-    });
+    // Send message to all connections
+    app.multiplayer.sendToAll(data);
   }
 
   function addMessage(data) {
@@ -287,16 +277,8 @@
 
   async function loadPlayerLevel(options, success, error) {
     // Change level to target player
-    var load = await app.playLevel(options);
+    var load = await app.multiplayer.loadPlayerLevel(options);
     if (load) {
-      // Update game state
-      window.dispatchEvent(new CustomEvent('setPage', { detail: 'campaign' }));
-
-      // Update progress
-      settings = app.storage.getSettings();
-      settings.selectedLevel = app.level.getLevelIndex(options.title) + 1;
-      app.updateSettings(settings);
-
       // Run optional success callback
       if (typeof success == 'function') success();
     }

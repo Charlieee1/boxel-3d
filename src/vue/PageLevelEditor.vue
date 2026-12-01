@@ -7,6 +7,7 @@
   import ThemedIcon from './ThemedIcon.vue';
   import { themes } from '../js/Data.js';
   import * as keybinds from '../js/Keybinds.js';
+  import { gameplayKeydown, gameplayKeyup } from '../js/GameplayKeys.js';
 
   const emit = defineEmits(['setPage']);
   const drawMode = ref('draw');
@@ -590,7 +591,7 @@
   }
 
   function updatePositionFromEvent(e) {
-    const points = e.target.value.split(',').map(point => point = parseInt(point) || 0);
+    const points = e.target.value.split(',').map(point => point = parseFloat(point) || 0);
     const position = { x: points[0] || 0, y: points[1] || 0, z: points[2] || 0 };
     if (selectedObject.value) {
       selectedObject.value.setPosition(position);
@@ -838,32 +839,7 @@
 
       if (app.play == true) {
         // Exit Level also pauses here, since leaving a playtest returns to the editor
-        if (keybinds.matches(e, 'pause') || keybinds.matches(e, 'exitLevel')) {
-          e.preventDefault();
-          pauseLevel();
-        }
-        else if (keybinds.matches(e, 'moveLeft')) {
-          app.player.setControls('left', -1);
-        }
-        else if (keybinds.matches(e, 'moveRight')) {
-          app.player.setControls('right', 1);
-        }
-        else if (keybinds.matches(e, 'retry')) {
-          app.level.retryLevel();
-        }
-        else if (keybinds.matches(e, 'respawn')) {
-          app.player.restart();
-        }
-        else {
-          if (e.code == 'ArrowUp') e.preventDefault(); // Don't also scroll the multiplayer chat
-          if (isInputEnabled.value === true && (keybinds.matches(e, 'jump') || keybinds.matches(e, 'jumpAlt'))) {
-            // Jump if one of the keys is pressed
-            app.player.jump();
-          }
-
-          // Enable input immediately
-          isInputEnabled.value = true;
-        }
+        gameplayKeydown(e, { pause: pauseLevel, exit: e => { e.preventDefault(); pauseLevel(); }, isInputEnabled });
       }
       else {
         var action = null;
@@ -897,12 +873,7 @@
     }
 
     // Stop player movement (during play).
-    if (keybinds.matchesCode(e, 'moveLeft')) {
-      app.player.setControls('left', 0);
-    }
-    else if (keybinds.matchesCode(e, 'moveRight')) {
-      app.player.setControls('right', 0);
-    }
+    gameplayKeyup(e);
 
     app.levelEditor.updateRender();
   }

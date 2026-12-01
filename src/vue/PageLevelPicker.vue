@@ -7,7 +7,7 @@
   import Carousel from './Carousel.vue';
   import MenuBackground from './MenuBackground.vue';
   import PopupLevelSelector from './PopupLevelSelector.vue';
-  import { levels, themes } from '../js/Data.js';
+  import { levels, themes, getLevelIndex } from '../js/Data.js';
 
   // Initialize variables
   const i18n = useI18n({ useScope: 'global' });
@@ -59,13 +59,13 @@
     else if (selectedItem.value == e.detail) playSelectedItem();
     selectedItem.value = e.detail;
     settings = app.storage.getSettings();
-    settings.selectedLevel = app.level.getLevelIndex(selectedItem.value.title, toRaw(selectedItem.value)) + 1;
+    settings.selectedLevel = getLevelIndex(selectedItem.value.title, toRaw(selectedItem.value)) + 1;
     app.updateSettings(settings);
     updateDescription();
   }
 
   function updateDescription() {
-    var index = app.level.getLevelIndex(selectedItem.value.title, toRaw(selectedItem.value));
+    var index = getLevelIndex(selectedItem.value.title, toRaw(selectedItem.value));
     var count = 0;
 
     // Loop through packs array

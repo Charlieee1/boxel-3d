@@ -1,6 +1,7 @@
 <script setup>
   import { ref } from 'vue';
   import { useI18n } from 'vue-i18n';
+  import { DEFAULT_LEVEL_PACKS_URL } from '../js/StorageManager.js';
 
   const i18n = useI18n({ useScope: 'global' });
   const restartRequired = ref(false);
@@ -28,14 +29,14 @@
   }
 
   function loadClipboard() {
-    var clipboard = localStorage.getItem('clipboard');
+    var clipboard = app.storage.getClipboard();
     if (clipboard == null || clipboard == '') clipboard = 'Hello, World!';
     return clipboard;
   }
 
   function saveClipboard(e) {
     var clipboard = e.target.value;
-    localStorage.setItem('clipboard', clipboard);
+    app.storage.setClipboard(clipboard);
   }
 
   function checkLevelPacks(e) {
@@ -107,7 +108,7 @@
           id="levelPacks"
           @input="saveLevelPacks"
           @click="checkLevelPacks"
-          placeholder="https://raw.githubusercontent.com/Charlieee1/Boxel-3d-Mods/refs/heads/main/community-levels/community-levels.json"
+          :placeholder="DEFAULT_LEVEL_PACKS_URL"
           spellcheck="false">
         </textarea>
         <button v-if="restartRequired" @click="reloadPage">

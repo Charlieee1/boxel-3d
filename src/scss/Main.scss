@@ -1,6 +1,6 @@
-// UI em base, shared with overlays outside .ui-bubble (ex: jump indicator), the UI scale setting overrides it in Main.vue
+// UI em base, shared with overlays outside .ui-bubble (ex: jump indicator), the UI scale setting sets --ui-scale in Main.vue
 :root {
-  --ui-font-size: clamp(16px, 4vh, 32px);
+  --ui-font-size: calc(clamp(16px, 4vh, 32px) * var(--ui-scale, 1));
 }
 
 .ui-bubble {
@@ -2414,7 +2414,7 @@
   .svg svg { display: none; }
 }
 
-// Flat Style theme switch: solid old UI blocks, every colour comes from a theme variable (set in App.applyThemeStyles)
+// Flat Style theme switch: solid old UI blocks, every colour comes from a theme variable (set in ThemeStyles.js)
 :root[data-theme-flat-style="true"] .ui-bubble {
   // Uncompleted level thumbnails become solid blocks instead of pictures
   .page .content .carousel .item.uncompleted .thumbnail img {
@@ -2514,7 +2514,7 @@
   }
 }
 
-// Shadows theme switch off: no shadows anywhere, including overlays outside .ui-bubble (editor icon shadows are zeroed in App.applyThemeStyles)
+// Shadows theme switch off: no shadows anywhere, including overlays outside .ui-bubble (editor icon shadows are zeroed in ThemeStyles.js)
 :root[data-theme-shadows="false"] {
   *, *::before, *::after {
     box-shadow: none !important;

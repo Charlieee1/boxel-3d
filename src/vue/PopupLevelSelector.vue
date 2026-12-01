@@ -3,7 +3,7 @@
   import { useI18n } from 'vue-i18n';
   import { Utility } from '../js/Utility.js';
   import * as keybinds from '../js/Keybinds.js';
-  import { levels as levelData, themes as themeData } from '../js/Data.js';
+  import { levels as levelData, themes as themeData, getLevelByIndex } from '../js/Data.js';
   
   // Initialize attributes
   const isOpen = ref(false);
@@ -154,7 +154,7 @@
   async function playSelectedLevel() {
     // Popup levels are copies in pack order, so their index finds the exact level entry (titles can be duplicated)
     const index = levels.value.indexOf(toRaw(selectedLevel.value)); // Unwrap the ref's proxy to find the original entry
-    await app.playLevel({ ...selectedLevel.value, source: app.level.getLevelByIndex(index) });
+    await app.playLevel({ ...selectedLevel.value, source: getLevelByIndex(index) });
     window.dispatchEvent(new CustomEvent('setPage', { detail: 'campaign' }));
 
     // Update progress
@@ -691,7 +691,7 @@
       }
     }
   }
-  // Flat Style: settings menu styling from theme variables (set in App.applyThemeStyles)
+  // Flat Style: settings menu styling from theme variables (set in ThemeStyles.js)
   :root[data-theme-flat-style="true"] .level-selector {
     *, *::after { border-radius: calc(var(--theme-corner-scale) * 0.5em); }
 

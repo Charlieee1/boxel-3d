@@ -7,6 +7,8 @@ import { convertLevel } from './LevelCompatibility.js';
 import { getPresetTheme } from './ThemePresets.js';
 import { getDefaultKeybinds } from './Keybinds.js';
 
+const DEFAULT_LEVEL_PACKS_URL = 'https://raw.githubusercontent.com/Charlieee1/Boxel-3d-Mods/refs/heads/main/community-levels/community-levels.json';
+
 class StorageManager {
   constructor() {
     this.levelPrefix = 'level_';
@@ -178,6 +180,15 @@ class StorageManager {
     localStorage.removeItem(key);
   }
 
+  // Mods clipboard text (Settings > Data), kept under its own key for mods to read
+  getClipboard() {
+    return localStorage.getItem('clipboard');
+  }
+
+  setClipboard(value) {
+    localStorage.setItem('clipboard', value);
+  }
+
   updateLevelDataName(key, name) {
     var levelData = this.getLevelData(key);
     levelData.name = name;
@@ -301,7 +312,7 @@ class StorageManager {
     var defaultSettings = {
       lastSaved: 0,
       language: 'en',
-      levelPacks: 'https://raw.githubusercontent.com/Charlieee1/Boxel-3d-Mods/refs/heads/main/community-levels/community-levels.json',
+      levelPacks: DEFAULT_LEVEL_PACKS_URL,
       selectedLevel: 1,
       keybinds: getDefaultKeybinds(), // Action id -> [slot 1, slot 2], see Keybinds.js
       levelEditor: {
@@ -640,4 +651,7 @@ class StorageManager {
   }
 }
 
-export { StorageManager };
+// Shared instance, so modules loaded before App (Data.js, i18n.js) read settings the same way
+const storage = new StorageManager();
+
+export { StorageManager, storage, DEFAULT_LEVEL_PACKS_URL };
