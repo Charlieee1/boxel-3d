@@ -17,6 +17,8 @@ class Multiplayer {
     this.tweens = new Tweens();
     this.smooth = true;
     this.tick = 10;
+    this.chatEnabled = true; // Off when the player declines sharing chat (Firefox data consent), see setChatEnabled
+    this.anonymousName = 'Anonymous'; // Name other players see while chat is off
 
     // Add peer events
     this.network.on('peer_open', this.onPeerOpen.bind(this));
@@ -92,8 +94,20 @@ class Multiplayer {
     }
   }
 
+  // Chat and names are only shared with consent, positions, skins and levels still are
+  setChatEnabled(enabled) {
+    this.chatEnabled = enabled;
+    window.dispatchEvent(new CustomEvent('updateChatEnabled', { detail: enabled }));
+  }
+
+  // Name other players see, hidden while chat is off
+  getSharedName(name) {
+    return this.chatEnabled ? name : this.anonymousName;
+  }
+
   // Sends data to every connection (host has many, guest has 1)
   sendToAll(data) {
+    if (data.type == 'message' && this.chatEnabled == false) return; // No chat (or relaying it) without consent
     this.network.connections.forEach(function(connection) {
       connection.send(data);
     });
@@ -324,7 +338,7 @@ class Multiplayer {
       position: { x: player.position.x, y: player.position.y, z: 0 },
       rotation: { x: 0, y: 0, z: player.rotation.z },
       scale: { x: player.scale.x, y: player.scale.y, z: player.scale.z },
-      name: player.text,
+      name: this.getSharedName(player.text),
       skin: player.skin.url,
       level: player.level
     }

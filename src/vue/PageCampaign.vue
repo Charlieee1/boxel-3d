@@ -3,6 +3,7 @@
   import { useI18n } from 'vue-i18n';
   import { Utility } from '../js/Utility.js';
   import { gameplayKeydown, gameplayKeyup } from '../js/GameplayKeys.js';
+  import { sanitizeLevelHtml } from '../js/SafeHtml.js';
   import ButtonCheckpoint from './ButtonCheckpoint.vue';
   import ButtonSettings from './ButtonSettings.vue';
   import Controls from './Controls.vue';
@@ -50,7 +51,7 @@
   }
 
   function setCredit(e) {
-    if (e.detail.text) credit.value = e.detail.text;
+    if (e.detail.text) credit.value = sanitizeLevelHtml(e.detail.text); // Author names come from level packs
     updateCreditScroll();
   }
 

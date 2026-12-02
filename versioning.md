@@ -25,10 +25,10 @@ Format: plain semver (`X.Y.Z`), currently unrelated in scale/meaning to the disp
 
 | Location | Role |
 |---|---|
-| `package.json` (`version` field) | npm package version; also used by `files/js/build-extension.js` to name the extension zip files (`boxel-3d-${version}-chrome.zip` etc.) |
+| `package.json` (`version` field) | npm package version; also used by `files/js/build-extension.js` to name the extension zip files (`boxel-3d-${version}-chrome.zip` etc.). `package-lock.json`'s top-level `version` and `packages[""].version` follow it |
 | `files/json/firefox/manifest.json` (`version` field) | The actual manifest bundled into the Firefox extension build - `build-extension.js` overwrites `dist/manifest.json` with this file's contents before zipping the Firefox package, so **this is the version Firefox's extension store checks/rejects on**, not `public/manifest.json` or `version.json`. Must be bumped by hand alongside `package.json` - nothing keeps them in sync automatically (this was the cause of a recurring "version already exists" Firefox submission error - it sat at `1.0.0` for a long time after everything else moved on) |
 | `src-tauri/tauri.conf.json` (`version` field) | Desktop (Tauri) build version - shown in OS-level app info/installers |
 | `src-tauri/Cargo.toml` (`[package]` `version`) | Rust crate version of the desktop app - always set to the same version as `files/json/firefox/manifest.json` (`src-tauri/Cargo.lock`'s `boxel-3d` entry follows it) |
 | `android/app/build.gradle` (`versionName`/`versionCode`) | Android build version - shown in Play Store/app info |
 
-These are meant to move together when doing a build/release, but there's no automated sync - bumping one doesn't bump the others. **`android/app/build.gradle` must always be bumped together with the rest of the versions** - set `versionName` to the same `X.Y.Z` as `package.json` and increment `versionCode` by 1. As of 2026-11-28, all five are at `1.2.4` (Android `versionCode 36`).
+These are meant to move together when doing a build/release, but there's no automated sync - bumping one doesn't bump the others. **`android/app/build.gradle` must always be bumped together with the rest of the versions** - set `versionName` to the same `X.Y.Z` as `package.json` and increment `versionCode` by 1. As of 2026-12-01, `package.json`, `files/json/firefox/manifest.json` and `src-tauri/Cargo.toml` are at `1.3.0` (display version `2.9.4-m1.3.0`); `src-tauri/tauri.conf.json` and Android (`versionCode 36`) are still at `1.2.4`.

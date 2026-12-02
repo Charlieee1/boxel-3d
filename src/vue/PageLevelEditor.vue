@@ -8,6 +8,7 @@
   import { themes } from '../js/Data.js';
   import * as keybinds from '../js/Keybinds.js';
   import { gameplayKeydown, gameplayKeyup } from '../js/GameplayKeys.js';
+  import { sanitizeLevelHtml } from '../js/SafeHtml.js';
 
   const emit = defineEmits(['setPage']);
   const drawMode = ref('draw');
@@ -678,7 +679,7 @@
     const text = e.target.value;
     app.level.levelUIText = text;
     levelUITextValue.value = text;
-    if (app.levelUIText) app.levelUIText.innerHTML = text;
+    if (app.levelUIText) app.levelUIText.innerHTML = sanitizeLevelHtml(text); // Same cleaning as when the level loads
     app.levelHistory.save('Updated level UI text');
   }
 

@@ -6,7 +6,7 @@
   const props = defineProps(['settings']);
   const peerMode = ref('')
 
-  function connect(e) {
+  async function connect(e) {
     // Remove listener
     app.network.off('peer_open', connect);
     app.network.off('peer_error', error);
@@ -17,12 +17,15 @@
       app.network.destroy();
       return;
     }
-    
+
+    // Joining from the checkbox asks to share chat and names (only in the Firefox extension), declining plays without them
+    if (e.target.type == 'checkbox') app.multiplayer.setChatEnabled(await app.network.requestDataConsent());
+
     // Connect to network
     if (isOnline()) {
       app.network.connect(props['settings'].multiplayer.connection, {
         metadata: {
-          name: props['settings'].multiplayer.name,
+          name: app.multiplayer.getSharedName(props['settings'].multiplayer.name),
           uuid: app.player.uuid,
           time: app.multiplayer.getTime()
         }
@@ -56,13 +59,15 @@
     return app.multiplayer.isHost();
   }
 
-  function toggleHost() {
+  async function toggleHost(e) {
     if (isHost()) {
       app.network.off('peer_error', error)
       app.network.destroy();
       app.multiplayer.setHost(null);
     }
     else {
+      // Hosting asks to share chat and names (only in the Firefox extension), declining plays without them
+      app.multiplayer.setChatEnabled(await app.network.requestDataConsent());
       app.network.on('peer_error', error)
       app.network.open(props['settings'].multiplayer.peer);
       app.multiplayer.setHost(props['settings'].multiplayer.peer);

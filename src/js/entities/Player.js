@@ -78,6 +78,11 @@ class Player extends Cube {
     // Prevent setting colors
   }
 
+  // Multiplayer name, stored without textEnabled (that would also write it into exported level JSON)
+  setText(text) {
+    if (text != null) this.text = text;
+  }
+
   setScale(scale = {}, updateOrigin = true) {
     super.setScale(scale, updateOrigin);
   }

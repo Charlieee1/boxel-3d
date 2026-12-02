@@ -8,6 +8,7 @@
   import MenuBackground from './MenuBackground.vue';
   import PopupLevelSelector from './PopupLevelSelector.vue';
   import { levels, themes, fetchLevelJSON, getLevelIndex, getLevelPath, isFromCommunityPack } from '../js/Data.js';
+  import { sanitizeLevelHtml } from '../js/SafeHtml.js';
 
   // Initialize variables
   const i18n = useI18n({ useScope: 'global' });
@@ -118,6 +119,7 @@
               description.value += ' - <a class="' + link.class + '" href="' + link.url + '" target="' + link.target + '"><img src="' + link.icon + '"> ' + link.text + '</a>'
             });
           }
+          description.value = sanitizeLevelHtml(description.value); // Pack titles and links can come from external packs
         }
         count++;
       });
@@ -174,7 +176,8 @@
         // Assign item values
         item.class = score ? 'completed' : 'uncompleted'; // Styled per theme in Main.scss
         item.url = url;
-        item.subtitle = item.description || item.title;
+        item.subtitle = sanitizeLevelHtml(item.description || item.title); // Shown as HTML, packs can come from anywhere
+        item.label = sanitizeLevelHtml(item.label);
         item.theme = pack.theme;
         item.actions = [{ icon: 'upload', callback: copyToLevelEditor }];
         if (isFromCommunityPack(item.title, item)) item.actions.push({ icon: getDownloadIcon(item), callback: toggleDownload });

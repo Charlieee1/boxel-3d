@@ -3,6 +3,7 @@ import { Common, Composite, Constraint, World } from 'matter-js';
 import { EntityFactory } from './entities/EntityFactory.js';
 import { themes } from '../js/Data.js';
 import { convertLevel } from './LevelCompatibility.js';
+import { sanitizeLevelHtml } from './SafeHtml.js';
 
 // Passes every number a reset can rewrite on a body and its parts to visit(), in a fixed order
 function visitBodyState(body, visit) {
@@ -459,7 +460,7 @@ class Level extends Group {
     this.levelUIText = properties.levelUIText || '';
     this.author = properties.author || '';
     this.physics3d = properties['3dphysics'] || '2d';
-    if (app.levelUIText) app.levelUIText.innerHTML = this.levelUIText; // Intentional: allows HTML tags
+    if (app.levelUIText) app.levelUIText.innerHTML = sanitizeLevelHtml(this.levelUIText); // Intentional: allows formatting HTML tags
   }
 
   // A level object built from its exported data, not yet added (the player is reused)
@@ -708,7 +709,7 @@ class Level extends Group {
     window.dispatchEvent(new CustomEvent('openPopup', {
       detail: {
         class: 'textbox',
-        text: text,
+        text: sanitizeLevelHtml(text),
         inputs: [{ type: 'button', value: 'popup.button.continue', callback: function() {
           app.resumeLevel();
         }}]

@@ -1,4 +1,5 @@
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import { sanitizeLevelHtml } from './SafeHtml.js';
 
 class Text extends CSS2DObject {
   constructor(options) {
@@ -26,7 +27,7 @@ class Text extends CSS2DObject {
   }
 
   setText(text) {
-    this.element.innerHTML = text;
+    this.element.innerHTML = sanitizeLevelHtml(text); // Tip text and other players' names
   }
 
   hideText() {

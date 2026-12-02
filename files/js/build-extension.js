@@ -20,12 +20,20 @@ function zipBuildFiles(platform = 'chrome', callback = () => {}) {
 }
 
 function zipSrcFiles() {
-  // Create zip file from source files
+  // Create zip file from everything needed to rebuild the extension (AMO source code review)
   gulp
     .src([
       './index.html',
-      './src/**/*'
+      './src/**/*',
+      './public/**/*',
+      './package.json',
+      './package-lock.json',
+      './vite.config.js',
+      './jsconfig.json',
+      './files/js/build-extension.js',
+      './files/json/firefox/manifest.json'
     ], { base: '.', encoding: false })
+    .pipe(gulp.src('./files/json/firefox/README.md', { base: './files/json/firefox', encoding: false })) // Build instructions at the zip root
     .pipe(zip(`boxel-3d-${ version }-src.zip`, { buffer: true }))
     .pipe(gulp.dest('./dist-extension'));
 }
