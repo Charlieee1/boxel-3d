@@ -23,7 +23,7 @@ import { Network } from './Network.js';
 import { setDeterministicMath } from './math/DeterministicMath.js';
 import themeSettings from '../json/themeSettings.json';
 import { getThemePreset } from './ThemePresets.js';
-import { getAuthorByTitle, getDescriptionByTitle, getPackTheme } from './Data.js';
+import { fetchLevelJSON, getLevelPath, getAuthorByTitle, getDescriptionByTitle, getPackTheme } from './Data.js';
 
 class App {
   constructor() {
@@ -635,23 +635,11 @@ class App {
     if (options.json == null) {
       // Resolve missing path by title
       if (options.path == null) {
-        options.path = './json/levels/' + options.title + '.json';
+        options.path = getLevelPath(options);
       }
   
       // Fetch level json data
-      try {
-        // Encode the file name
-        const pathArray = options.path.split('/');
-        const fileName = pathArray.pop();
-        const encodedPath = pathArray.join('/') + '/' + encodeURIComponent(fileName);
-
-        // Fetch and parse JSON
-        const response = await fetch(encodedPath);
-        options.json = await response.json();
-      }
-      catch (error) {
-        console.error(error);
-      }
+      options.json = await fetchLevelJSON(options.path);
     }
 
     // Load level if json exists

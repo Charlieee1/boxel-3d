@@ -7,7 +7,7 @@
   import Carousel from './Carousel.vue';
   import MenuBackground from './MenuBackground.vue';
   import PopupLevelSelector from './PopupLevelSelector.vue';
-  import { levels, themes, getLevelIndex } from '../js/Data.js';
+  import { levels, themes, fetchLevelJSON, getLevelIndex, getLevelPath, isFromCommunityPack } from '../js/Data.js';
 
   // Initialize variables
   const i18n = useI18n({ useScope: 'global' });
@@ -16,6 +16,7 @@
   var items = ref([]); // Carousel items
   var selectedItem = ref();
   var scores = app.storage.getScores();
+  var cachedLevels = new Set(Object.keys(app.storage.getCachedLevels())); // Paths of downloaded external levels
   var settings = app.storage.getSettings();
   var progress = parseInt(settings.selectedLevel);
   var preventAutoPlay = false;
@@ -44,6 +45,42 @@
 
   function getThumbnail(key) {
     return app.storage.getThumbnail(key);
+  }
+
+  function getDownloadIcon(item) {
+    return cachedLevels.has(getLevelPath(item)) ? 'delete' : 'download';
+  }
+
+  // External levels can be downloaded to the level cache, or deleted from it
+  async function toggleDownload(item, action) {
+    if (action.busy) return;
+    var path = getLevelPath(item);
+    if (cachedLevels.has(path)) {
+      app.storage.removeCachedLevel(path);
+      cachedLevels.delete(path);
+    }
+    else {
+      action.busy = true;
+      var json = await fetchLevelJSON(path);
+      action.busy = false;
+      if (json == null) return;
+      app.storage.setCachedLevel(path, json);
+      cachedLevels.add(path);
+    }
+    action.icon = getDownloadIcon(item);
+  }
+
+  // Copies a level to the level editor, from the level cache when it was downloaded (the cached copy isn't changed)
+  async function copyToLevelEditor(item, action) {
+    if (action.busy) return;
+    var path = getLevelPath(item);
+    var json = app.storage.getCachedLevel(path);
+    if (json == null) {
+      action.busy = true;
+      json = await fetchLevelJSON(path);
+      action.busy = false;
+    }
+    if (json != null) app.storage.setLevelData(null, json);
   }
 
   function updateSelectedItem(e) {
@@ -139,6 +176,8 @@
         item.url = url;
         item.subtitle = item.description || item.title;
         item.theme = pack.theme;
+        item.actions = [{ icon: 'upload', callback: copyToLevelEditor }];
+        if (isFromCommunityPack(item.title, item)) item.actions.push({ icon: getDownloadIcon(item), callback: toggleDownload });
         items.value.push(item);
       })
     });

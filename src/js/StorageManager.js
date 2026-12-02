@@ -13,6 +13,7 @@ class StorageManager {
   constructor() {
     this.levelPrefix = 'level_';
     this.thumbnailPrefix = 'thumbnail_';
+    this.cachedLevelsKey = 'cachedLevels'; // Must not contain levelPrefix, getListOfLevels matches it anywhere in a key
     this.thumbnails = new Map(); // In-memory copy so thumbnails can be read synchronously
     this.thumbnailDB = this.openThumbnailDB();
     var loaded = this.migrateLocalThumbnails().then(() => this.loadThumbnails()).catch(err => console.error(err));
@@ -178,6 +179,27 @@ class StorageManager {
 
   removeLevelData(key) {
     localStorage.removeItem(key);
+  }
+
+  // External levels downloaded in the level picker, by level path, kept apart from the level editor's levels
+  getCachedLevels() {
+    return JSON.parse(localStorage.getItem(this.cachedLevelsKey) || '{}');
+  }
+
+  getCachedLevel(path) {
+    return this.getCachedLevels()[path] || null;
+  }
+
+  setCachedLevel(path, level) {
+    var cached = this.getCachedLevels();
+    cached[path] = level;
+    localStorage.setItem(this.cachedLevelsKey, JSON.stringify(cached));
+  }
+
+  removeCachedLevel(path) {
+    var cached = this.getCachedLevels();
+    delete cached[path];
+    localStorage.setItem(this.cachedLevelsKey, JSON.stringify(cached));
   }
 
   // Mods clipboard text (Settings > Data), kept under its own key for mods to read

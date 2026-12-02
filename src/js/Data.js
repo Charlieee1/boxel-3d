@@ -84,6 +84,26 @@ async function fetchLevelPacks() {
 
 fetchLevelPacks();
 
+// Level file path, in-game levels without one are found by title
+function getLevelPath(level) {
+  return level.path || './json/levels/' + level.title + '.json';
+}
+
+// Fetches a level file (its file name encoded), null when it can't be loaded
+async function fetchLevelJSON(path) {
+  try {
+    const pathArray = path.split('/');
+    const fileName = pathArray.pop();
+    const encodedPath = pathArray.join('/') + '/' + encodeURIComponent(fileName);
+    const response = await fetch(encodedPath);
+    return await response.json();
+  }
+  catch (error) {
+    console.error(error);
+    return null;
+  }
+}
+
 // Pack and entry of a level, `target` matches an exact entry (titles can be duplicated), the last match wins
 function findLevel(title, target = null) {
   var found = null;
@@ -135,4 +155,4 @@ function isFromCommunityPack(title, target = null) {
   return communityPack.levels.some(level => level.title === title);
 }
 
-export { levels, mods, skins, themes, getPackTheme, getDescriptionByTitle, getAuthorByTitle, getLevelIndex, getLevelByIndex, isCommunityPack, isFromCommunityPack };
+export { levels, mods, skins, themes, getLevelPath, fetchLevelJSON,getPackTheme, getDescriptionByTitle, getAuthorByTitle, getLevelIndex, getLevelByIndex, isCommunityPack, isFromCommunityPack };

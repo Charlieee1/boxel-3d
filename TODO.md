@@ -42,9 +42,6 @@
   - Breakable block
     - Spiky player can break through
 - Resizable game popup
-- Download levels to level editor/localStorage (caching)
-  - In game levels can only be downloaded to level editor
-  - Maximum of 30 downloaded levels in localStorage
 - Change UI colouring and style
 - Light blocks and baked lighting
 - Trigger blocks
