@@ -2,6 +2,7 @@
   import { ref, nextTick, onMounted, onUnmounted } from 'vue';
   import { useI18n } from 'vue-i18n';
   import sanitizeHtml from 'sanitize-html';
+  import { getDescriptionByTitle } from '../js/Data.js';
 
   const i18n = useI18n({ useScope: 'global' });
   var tab = ref('chat');
@@ -12,6 +13,7 @@
   var messages = ref([]);
   var messageBox = ref();
   var players = ref([]);
+  var chatEnabled = ref(app.multiplayer.chatEnabled); // Off when sharing chat was declined, see Multiplayer.setChatEnabled
   var settings = app.storage.getSettings();
   var timeout;
 
@@ -26,8 +28,9 @@
     app.network.on('connection_data', onConnectionData);
     window.addEventListener('levelStart', onLevelStart);
     window.addEventListener('levelFinish', onLevelFinish);
+    window.addEventListener('updateChatEnabled', updateChatEnabled);
   }
-  
+
   function removeEventListeners() {
     app.network.off('peer_open', onPeerOpen);
     app.network.off('peer_close', onPeerClose);
@@ -38,6 +41,7 @@
     app.network.off('connection_data', onConnectionData);
     window.removeEventListener('levelStart', onLevelStart);
     window.removeEventListener('levelFinish', onLevelFinish);
+    window.removeEventListener('updateChatEnabled', updateChatEnabled);
   }
 
   function onPeerOpen(e) {
@@ -140,19 +144,14 @@
     players.value = app.multiplayer.players.children.slice(0);
   }
   
+  function updateChatEnabled(e) {
+    chatEnabled.value = e.detail;
+  }
+
   function onConnectionData(e) {
     if (e.data.type == 'message') {
-      // Add message to messages
-      addMessage(e.data);
-      
-      // Send all guests the message
-      if (isHost()) {
-        // Send guest message to other guests
-        e.data.name = e.connection.metadata.name;
-        app.network.connections.forEach(function(connection) {
-          connection.send(e.data);
-        });
-      }
+      // Add message to messages (the host relays it in Multiplayer.js), other players' chat is hidden while chat is off
+      if (chatEnabled.value) addMessage(e.data);
     }
     else if (e.data.type == 'players') {
       // Update players from multiplayer players list
@@ -184,7 +183,7 @@
   function onLevelFinish(e) {
     var time = e.detail.time;
     var title = e.detail.level;
-    var description = app.level.getDescriptionByTitle(title);
+    var description = getDescriptionByTitle(title);
     var settings = app.storage.getSettings();
     var data = {
       type: 'message',
@@ -205,6 +204,7 @@
     // Send message to the host for distribution
     var settings = app.storage.getSettings();
     if (data == null) {
+      if (chatEnabled.value == false) return; // Chat is off
       if (message.value.value == '') return; // Prevent sending empty data
       data = {
         type: 'message',
@@ -231,10 +231,8 @@
       }
     }
 
-    // Send message to all connections (host has many, guest has 1)
-    app.network.connections.forEach(function(connection) {
-      connection.send(data);
-    });
+    // Send message to all connections
+    app.multiplayer.sendToAll(data);
   }
 
   function addMessage(data) {
@@ -287,16 +285,8 @@
 
   async function loadPlayerLevel(options, success, error) {
     // Change level to target player
-    var load = await app.playLevel(options);
+    var load = await app.multiplayer.loadPlayerLevel(options);
     if (load) {
-      // Update game state
-      window.dispatchEvent(new CustomEvent('setPage', { detail: 'campaign' }));
-
-      // Update progress
-      settings = app.storage.getSettings();
-      settings.selectedLevel = app.level.getLevelIndex(options.title) + 1;
-      app.updateSettings(settings);
-
       // Run optional success callback
       if (typeof success == 'function') success();
     }
@@ -400,8 +390,8 @@
               </li>
             </ul>
             <div class="message-input">
-              <input type="text" ref="message" placeholder="Message" @keydown.enter="sendMessage(null);" @focus="collapsed = false; notifications = 0;" maxlength="128">
-              <button @click="sendMessage(null)">
+              <input type="text" ref="message" :placeholder="chatEnabled ? 'Message' : 'Chat is off (sharing declined)'" :disabled="!chatEnabled" @keydown.enter="sendMessage(null);" @focus="collapsed = false; notifications = 0;" maxlength="128">
+              <button @click="sendMessage(null)" :disabled="!chatEnabled">
                 <span class="material-symbols-rounded">send</span>
               </button>
             </div>

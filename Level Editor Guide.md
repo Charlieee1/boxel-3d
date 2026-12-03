@@ -1,7 +1,7 @@
 # Level Editor Guide
 Disclaimer: This is written by AI.
 
-Each section is a sequence of steps: **what you press → what you do → what happens**. Keys only work while the level is paused (not playtesting) and no popup is open, unless stated otherwise. Experienced builders can jump to the [keybind summary](#10-keybind-summary).
+Each section is a sequence of steps: **what you press → what you do → what happens**. Keys only work while the level is paused (not playtesting) and no popup is open, unless stated otherwise. Experienced builders can jump to the [keybind summary](#10-keybind-summary). Every key can be changed in **Settings → Keybinds**; this guide uses the default keys.
 
 ---
 
@@ -12,7 +12,7 @@ Each section is a sequence of steps: **what you press → what you do → what h
 | Left-drag / middle-drag | Pan the camera |
 | Right-drag | Rotate the camera |
 | Mouse wheel | Zoom in/out |
-| **[** | Reset the camera: centred on the player, unrotated, at the level's zoom |
+| **[** | Reset the camera: moves the point it orbits around back to Z = 0 and centres on it (not on the player), unrotated, at the level's zoom |
 | **]** | Popup to type an exact camera X/Y (the view direction is kept) |
 
 ---
@@ -75,10 +75,10 @@ Select a block → pick a tool → drag the gizmo.
 | Hold **Q** | Drag-move | Grab any block under the cursor and slide it, no selection needed |
 
 - **Duplicate:** **D** → a copy appears one block above the original, and the copy is selected.
-- **Repeat a duplication:** hold **Left Shift** and drag a block with the Move gizmo → a copy is left behind at the start point. Then press **D** → another copy appears at that same offset. Repeat as needed. A normal drag without Shift resets **D** back to one block above.
+- **Repeat a duplication:** hold **Shift** (either one) and drag a block with the Move gizmo → a copy is left behind at the start point. Then press **D** → another copy appears at that same offset. Repeat as needed. A normal drag without Shift resets **D** back to one block above.
 - **Copy colour:** select block A → **Shift+click** block B → B gets A's colour, opacity and death-block setting.
-- **Flip:** press **B** → overlay shows *Flip (Pending)* → press **B** (flip left-right) or **N** (flip front-back). Any other key cancels the flip.
-- **Intangible:** **I** → a block at Z = 0 stops colliding (becomes decoration). Press **I** again to make it solid.
+- **Flip:** press **B** → overlay shows *Flip (Pending)* → press **B** (flip vertical: upside down) or **N** (flip horizontal: mirrored left-right). Any other key cancels the flip.
+- **Intangible:** **K** → a block at Z = 0 stops colliding (becomes decoration). Press **K** again to make it solid.
 - **Exact position:** with a block selected, type `X, Y, Z` into the coordinates box → Enter.
 
 ### Custom rotation pivot
@@ -128,6 +128,24 @@ This is never saved with the level. It's cleared when you leave the level.
 
 Only one of these can be active at a time. The top-right overlay shows which one. **V** always cancels the active mode.
 
+### Command Palette (P)
+Fast Build, Thin Build, Chain, Cut Out and Hover Preview have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
+1. **P** → a translucent popup opens with a search bar and a list of commands (alphabetical when the search is empty).
+2. Type to filter → the closest matches move to the top. Case doesn't matter, and small typos (e.g. *tihn*) are still found.
+3. **↑ / ↓** → move the highlight. **Enter** (or click) → run the highlighted command. **Esc** or clicking outside → close.
+
+**Fast searches:** typing one of these exactly always puts its command at the top:
+
+| Type | Runs |
+|---|---|
+| `ch` | Chain |
+| `co` | Cut Out |
+| `fd` | Toggle Fast Build: Full |
+| `hp` | Toggle Hover Preview |
+| `tn` | Toggle Fast Build: Thin |
+
+Besides typing the start of a name, you can type the first letters of its words (`co`, `hp`) or a few of its letters in order (`fd`, `tn`).
+
 ### Multiselect (M)
 1. **M** → overlay: *Multiselect · Box Select*.
 2. Left-drag a box → every block it touches turns white (cyan if it was already white). Drag again to replace the selection.
@@ -139,57 +157,60 @@ Only one of these can be active at a time. The top-right overlay shows which one
    - Hold **Q** and drag: slides the whole group.
    - **D**: duplicates the group; the copies become the new selection.
    - **D** during a move-drag: stamps a copy at the current spot and keeps dragging.
-   - **I**: toggles intangibility for the group.
+   - **K**: toggles intangibility for the group.
    - **Shift+click** any block: copies its colour onto the group.
    - **B,B** / **B,N**: flips the group.
 6. **C** → changes are kept as a single undo step. Or **V** / **M** → everything goes back to how it was.
 
 **X** during Transform deletes the whole group immediately.
 
-### Fast Build (K)
-1. **K** → overlay: *Fast Build · Create*.
+### Fast Build (palette)
+1. **P** → *Toggle Fast Build: Full* → overlay: *Fast Build · Create*.
 2. Click → a block is placed. Move the mouse to set its **size**.
 3. Click → move the mouse to set its **rotation**.
 4. Click → move the mouse to set its **position**.
 5. Click → the block is finished, and step 2 starts again for the next block.
 
-- **K** mid-block goes back one step. Going back from step 2 discards that block.
-- **K** before step 2 (no block in progress) turns Fast Build off.
-- **V** discards the block in progress and turns Fast Build off.
+- **V** mid-block goes back one step. Going back from step 2 discards that block.
+- **V** again with no click since the last **V** → discards the block in progress and turns Fast Build off.
+- **V** before step 2 (no block in progress) turns Fast Build off.
+- Running *Toggle Fast Build: Full* from the palette again discards the block in progress and turns Fast Build off.
 
-### Thin Build (L)
-1. **L** → overlay: *Thin Build*.
+### Thin Build (palette)
+1. **P** → *Toggle Fast Build: Thin* → overlay: *Thin Build*.
 2. Right-drag from start to end → a one-block-wide strip follows the drag.
 3. Release → the strip is placed. Repeat for more strips.
-4. **L** or **V** → Thin Build turns off.
+4. **V**, or running *Toggle Fast Build: Thin* from the palette again → Thin Build turns off.
 
-### Chain (P)
+### Chain (palette)
 Makes a row of blocks sag into a hanging shape (like a rope bridge), then freezes it.
 1. Line blocks up end to end (use **Centre Snap**, below).
-2. **P** → drag a box around the blocks.
+2. **P** → *Chain* → drag a box around the blocks.
 3. **C** → *Refine*: click to add/remove blocks.
 4. **C** → *Mark Anchors*: all selected blocks turn cyan; click a block to make it an orange **anchor** (stays fixed).
 5. **C** (needs 2+ blocks) → *Loading…* → the blocks settle under gravity and are frozen in place as normal static blocks.
 
 Only blocks whose ends touch exactly are linked. Tilted blocks (X/Y rotation) can't be linked.
 
-### Cut Out (/)
+### Cut Out (palette)
 1. Select the block to cut.
-2. **/** → overlay: *Cut Out*.
-3. Click a second block → its X/Y footprint is cut out of the first block, which is replaced by up to 4 pieces.
+2. **P** → *Cut Out* → overlay: *Cut Out*.
+3. Click a second block → its X/Y footprint is cut out of the first block, which is replaced by up to 4 pieces. The second block is used up.
 
-Clicking empty space, clicking the same block, or **V** cancels. Rotated blocks can't be cut.
+The second block only has to overlap the first; it can stick out past its edges, e.g. a long thin block laid across a big one cuts a channel through it. It can't cover the whole first block.
+
+Clicking empty space, clicking the same block, or **V** cancels. Tilted blocks (X/Y rotation) can't be cut.
 
 ---
 
 ## 7. Toggles
 
-These stay on until pressed again, and work alongside everything else.
+These stay on until pressed (or run) again, and work alongside everything else.
 
 | Key | Overlay | When on |
 |---|---|---|
 | **N** | *Force Build* | Clicking a block places a new block there instead of selecting it. Shift+click colour copy is unavailable |
-| **H** | — | Hovering a block shows its gizmo; drag it straight away without selecting |
+| **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it straight away without selecting |
 | **,** | *Vertex Snap* / *Centre Snap* | Cycles Off → Vertex Snap → Centre Snap → Off. Placed and dragged blocks snap to other blocks' corners (Vertex) or end-centres (Centre) instead of the grid |
 
 **End-centres:** a block that's more than twice as long as it is wide has an end-centre near each end. Other blocks use their middle. Centre Snap is how you line blocks up end to end for Chain.
@@ -252,27 +273,23 @@ Not every block type has every control. The player has no Pin or Color.
 | **S** | Scale tool (multiselect transform: press again to cycle scale lock) |
 | **R** | Rotate tool (press again to show/hide X/Y axes) |
 | **F** | Putty tool |
-| **Shift** (held) | Putty: keep angle while stretching. **Left Shift** with the Move gizmo: duplicate while dragging |
+| **Shift** (held) | Putty: keep angle while stretching. **Shift** (either) with the Move gizmo: duplicate while dragging |
 | **Q** (held) | Drag-move any block |
 | **D** | Duplicate (multiselect: duplicate group, or stamp a copy mid-drag) |
 | **X** | Delete selected block / group |
-| **I** | Toggle intangible |
+| **K** | Toggle intangible |
 | **0** | Move selected block to Current Z |
 | **A** (held) | Block-type picker |
-| **B**, **B** / **B**, **N** | Flip left-right / front-back |
+| **B**, **B** / **B**, **N** | Flip vertical / horizontal |
 | **N** | Toggle Force Build |
 | **Shift+N** | Deselect |
-| **H** | Toggle hover gizmo |
 | **,** | Cycle snap: Off → Vertex → Centre |
 | **.** | Place rotation pivot |
-| **/** | Cut out |
 | **M** | Multiselect (press again to cancel) |
-| **K** | Fast Build (press again to step back / turn off) |
-| **L** | Thin Build (press again to turn off) |
-| **P** | Chain |
+| **P** | Command palette: Chain, Cut Out, Toggle Fast Build: Full, Toggle Hover Preview, Toggle Fast Build: Thin, plus most other press-once keys (section 6) |
 | **C** | Confirm / advance the active mode |
-| **V** | Cancel the active mode |
-| **[** | Reset camera onto the player |
+| **V** | Cancel the active mode (Fast Build: step back first, see section 6) |
+| **[** | Reset camera onto its orbit point at Z = 0 |
 | **]** | Set camera X/Y |
 | **Ctrl+Z** / **Ctrl+Shift+Z** | Undo / redo |
 | **Ctrl+S** | Save |

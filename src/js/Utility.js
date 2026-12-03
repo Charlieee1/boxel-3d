@@ -184,6 +184,26 @@ class Utility {
     return _inlineSvgCache[url];
   }
 
+  // Slides a box's first child to its end if wider than the box, pauses, then restarts (speed in box ems/second)
+  scrollOverflowingText(box, speed = 2, pause = 1000) {
+    const text = box?.firstElementChild;
+    if (text == null) return;
+    const distance = text.offsetWidth - box.clientWidth;
+    const id = 'scroll-overflowing-text-' + distance;
+    if (text.getAnimations().some(function(animation) { return animation.id === id; })) return; // Same overflow, keep scrolling (extension popups fire resize events without resizing)
+    text.getAnimations().forEach(function(animation) { animation.cancel(); });
+    if (distance <= 0) return; // Fits, nothing to scroll
+
+    const scrollTime = distance / (parseFloat(getComputedStyle(box).fontSize) * speed) * 1000;
+    const total = scrollTime + pause;
+    const end = `translateX(${-distance}px)`;
+    text.animate([
+      { transform: 'translateX(0px)' },
+      { transform: end, offset: scrollTime / total },
+      { transform: end }
+    ], { duration: total, iterations: Infinity, delay: pause, id: id }); // Waits once before the first scroll
+  }
+
   openLink(url, target = '_blank') {
     if (window.chrome?.tabs) window.chrome.tabs.create({ url: url });
     else if (window.desktop?.openExternal && target === '_blank') window.desktop.openExternal(url);

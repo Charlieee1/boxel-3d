@@ -62,7 +62,8 @@
     "button": {
       "discord": "Discord",
       "exit": "Exit to home (ESC)",
-      "play": "Play"
+      "play": "Play",
+      "random": "Random level"
     },
     "title": "Play"
   },
@@ -110,7 +111,7 @@
       "custom_skin": "Custom Skin",
       "file_data_restored": "File Data Restored!",
       "info": "Info",
-      "invalid_cut_out": "Cut-out failed: the cutter must be smaller than the target block on both axes, and must overlap it.",
+      "invalid_cut_out": "Cut-out failed: the cutter must overlap the target block without covering all of it.",
       "level_packs": "Level Packs",
       "paused": "Paused",
       "restore_cloud_data": "Restore all data from the cloud?",
@@ -145,6 +146,7 @@
       "title": "Data"
     },
     "general": {
+      "anti_lag": "Anti-Lag",
       "autosave": "Autosave",
       "autosave_minutes": "{n} min",
       "autosave_off": "Off",
@@ -167,9 +169,12 @@
       "auto_rotate": "Auto Rotate",
       "background_motion": "Background Motion",
       "camera": "Camera",
+      "clean_thumbnails": "Clean Thumbnails",
       "debug_mode": "Debug Mode",
       "debug_badge": "Verified badge requires debug disabled",
       "developer_tools": "Developer Tools",
+      "max_fps": "Maximum FPS",
+      "max_fps_off": "No Cap",
       "quality": "Quality",
       "scale": "UI Scale",
       "show_fps": "Show FPS",
@@ -178,10 +183,26 @@
       "zoom_badge": "Verified badge requires 180 zoom",
       "zoom_disabled": "Disabled by level"
     },
+    "keybinds": {
+      "conflict": "{key} is also used by {actions}.",
+      "editor": "Level Editor",
+      "gameplay": "Gameplay",
+      "menu": "Menu Navigation",
+      "none": "None",
+      "press_key": "Press a key...",
+      "reset": "Reset to Defaults",
+      "right_click_delete": "Right click keybind to delete",
+      "title": "Keybinds"
+    },
     "language": {
       "credit": "Credit",
       "select_language": "Select Language",
       "title": "Language"
+    },
+    "level_editor": {
+      "draw_build_density": "Draw Build Density",
+      "thin_build_thickness": "Thin Build Thickness",
+      "title": "Level Editor"
     },
     "mods": {
       "clipboard": "Clipboard",

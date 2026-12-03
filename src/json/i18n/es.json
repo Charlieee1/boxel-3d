@@ -161,6 +161,9 @@
       "title": "Languaje",
       "select_language": "Elija Languaje"
     },
+    "level_editor": {
+      "title": "Editor de Niveles"
+    },
     "mods": {
       "clipboard": "Portapapeles",
       "download_instructions": "Copie modificaciones de juego de sitios web confiables y péguelas en el portapapeles para usarlas más tarde.",

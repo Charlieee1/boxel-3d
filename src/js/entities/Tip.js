@@ -32,6 +32,7 @@ class Tip extends Cube {
     if (text) {
       this.text = text;
       this.text2D.setText(text);
+      this.markEdited();
     }
   }
 

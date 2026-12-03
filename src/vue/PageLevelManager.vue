@@ -1,4 +1,5 @@
 <script setup>
+  import * as keybinds from '../js/Keybinds.js';
   import { ref, onMounted, onUnmounted } from 'vue';
   import ButtonSettings from './ButtonSettings.vue';
   import ThemedIcon from './ThemedIcon.vue';
@@ -10,16 +11,20 @@
   // Add event listener(s)
   function addEventListeners() {
     window.addEventListener('keydown', keydown);
+    window.addEventListener('dragover', dragOver);
+    window.addEventListener('drop', dropLevel);
   }
-  
+
   // Remove event listeners
   function removeEventListeners() {
     window.removeEventListener('keydown', keydown);
+    window.removeEventListener('dragover', dragOver);
+    window.removeEventListener('drop', dropLevel);
   }
 
   function updateLevelItems() {
     // Add empty level if none exist
-    items.value = app.storage.getListOfLevels();
+    items.value = app.storage.getListOfLevels().map(item => ({ key: item.key, level: { name: item.level.name } })); // Only names are shown, a full copy of every saved level would stay in memory
     if (items.value.length < 1) addLevel();
   }
 
@@ -29,11 +34,25 @@
     app.level.createNewLevel();
     levelData = app.level.exportToJSON(); // Init default data
     key = app.storage.setLevelData(null, levelData); // Store data and generate new key
-    items.value.push({ key: key, level: levelData });
+    items.value.push({ key: key, level: { name: levelData.name } });
   }
 
   function importLevel(e) {
-    var file = e.target.files[0];
+    importLevelFile(e.target.files[0]);
+  }
+
+  // Level files dropped anywhere on the page load the same way as the upload button
+  function dragOver(e) {
+    if (e.dataTransfer.types.includes('Files')) e.preventDefault(); // Allows the drop, text drags keep their default
+  }
+
+  function dropLevel(e) {
+    if (e.dataTransfer.files.length < 1) return;
+    e.preventDefault(); // Stops the browser from opening the file
+    importLevelFile(e.dataTransfer.files[0]);
+  }
+
+  function importLevelFile(file) {
     if (file) {
       var reader = new FileReader();
       reader.onload = function() {
@@ -92,10 +111,14 @@
   }
 
   function deleteLevel(item) {
+    var name = document.createElement('span');
+    name.textContent = item.level.name; // Escapes the typed name, since the popup text is HTML
+    var target = item.level.name ? '"' + name.innerHTML + '"' : 'this level';
+
     // Dispatch new popup from event
     window.dispatchEvent(new CustomEvent('openPopup', {
       detail: {
-        text: 'Are you sure you want to <em>delete</em> this level?',
+        text: 'Are you sure you want to <em>delete</em> ' + target + '?',
         inputs: [
           { value: 'Yes', type: 'button', callback: function() {
             var index = items.value.indexOf(item);
@@ -116,7 +139,7 @@
   }
 
   function keydown(e) {
-    if (e.code == 'Escape' || e.code == 'KeyE') {
+    if (e.code == 'Escape' || keybinds.matches(e, 'menuBack')) {
       if (e.target.value) return; // Prevent exit while typing
       e.preventDefault();
       exitLevelManager();

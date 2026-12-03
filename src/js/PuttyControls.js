@@ -1,5 +1,5 @@
 import { DragControls } from 'three/examples/jsm/controls/DragControls.js';
-import { BufferGeometry, Color, Controls, Float32BufferAttribute, Group, Line, LineBasicMaterial, Points, PointsMaterial, Quaternion, Vector3 } from 'three';
+import { BufferGeometry, Color, Controls, Euler, Float32BufferAttribute, Group, Line, LineBasicMaterial, Points, PointsMaterial, Quaternion, Vector3 } from 'three';
 
 /*
   Putty Controls lets you scale and rotate an object between two points.
@@ -16,6 +16,9 @@ const _vectorLineDirection = new Vector3();
 const _vectorLineAnchor = new Vector3();
 const _vectorScale = new Vector3();
 const _vectorOffset = new Vector3();
+const _vectorPlanar = new Vector3();
+const _eulerTilt = new Euler();
+const _quaternionTilt = new Quaternion();
 const _axisSettings = {
   X: {
     color: '#ff0000',
@@ -195,17 +198,19 @@ class PuttyControls extends Controls {
 
   updateObjectFromPoints() {
     if (!this.object) return;
-    
-    // Position the object at the midpoint between the two points
+    const axisSettings = this.getAxisSettings();
+    const direction = new Vector3().subVectors(this.pointB.position, this.pointA.position).normalize();
+    const planar = this.isPlanarDrag(direction, axisSettings);
+
+    // Position the object at the midpoint between the two points (a flat drag keeps z exactly)
     this.object.position.set(
       (this.pointA.position.x + this.pointB.position.x) / 2,
       (this.pointA.position.y + this.pointB.position.y) / 2,
-      (this.pointA.position.z + this.pointB.position.z) / 2
+      planar ? this.object.position.z : (this.pointA.position.z + this.pointB.position.z) / 2
     );
-    
+
     // Scale the object based on the distance between points
     const distance = this.pointA.position.distanceTo(this.pointB.position);
-    const axisSettings = this.getAxisSettings();
     
     // Scale uniformly in all directions while maintaining proportions
     if (this.lockRatio) {
@@ -221,9 +226,26 @@ class PuttyControls extends Controls {
     }
     
     // Rotate the object so the current axis points from pointA toward pointB
-    const direction = new Vector3().subVectors(this.pointB.position, this.pointA.position).normalize();
-    const quaternion = new Quaternion().setFromUnitVectors(axisSettings.localPrimaryAxis, direction);
-    this.object.quaternion.copy(quaternion);
+    if (planar) this.rotateInPlane(direction, axisSettings);
+    else this.object.quaternion.copy(new Quaternion().setFromUnitVectors(axisSettings.localPrimaryAxis, direction));
+  }
+
+  // A drag that stays in the block's 2D plane: x/y axis, flat direction, and x/y rotation of 0 or 180° (the editor's flip)
+  isPlanarDrag(direction, axisSettings) {
+    const rotation = this.object.rotation;
+    const isHalfTurns = angle => Math.abs(angle / Math.PI - Math.round(angle / Math.PI)) < 1e-9;
+    return axisSettings.localPrimaryAxis.z === 0 && Math.abs(direction.z) < 1e-6 && rotation.order.endsWith('Z') && isHalfTurns(rotation.x) && isHalfTurns(rotation.y);
+  }
+
+  // Only turns around z, x/y rotation stay exactly as they were (shortest-arc turned a leftward drag into a 3D flip)
+  rotateInPlane(direction, axisSettings) {
+    const rotation = this.object.rotation;
+    const axis = axisSettings.localPrimaryAxis;
+    _quaternionTilt.setFromEuler(_eulerTilt.set(rotation.x, rotation.y, 0, rotation.order)).invert();
+    _vectorPlanar.copy(direction).applyQuaternion(_quaternionTilt); // Direction before the x/y flips
+    var angle = Math.atan2(_vectorPlanar.y, _vectorPlanar.x) - Math.atan2(axis.y, axis.x);
+    if (angle <= -Math.PI) angle += Math.PI * 2;
+    rotation.set(rotation.x, rotation.y, angle);
   }
 
   updateThresholds() {

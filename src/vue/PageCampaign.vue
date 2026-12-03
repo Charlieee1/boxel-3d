@@ -1,6 +1,9 @@
 <script setup>
-  import { ref, onMounted, onUnmounted } from 'vue';
+  import { ref, nextTick, onMounted, onUnmounted } from 'vue';
   import { useI18n } from 'vue-i18n';
+  import { Utility } from '../js/Utility.js';
+  import { gameplayKeydown, gameplayKeyup } from '../js/GameplayKeys.js';
+  import { sanitizeLevelHtml } from '../js/SafeHtml.js';
   import ButtonCheckpoint from './ButtonCheckpoint.vue';
   import ButtonSettings from './ButtonSettings.vue';
   import Controls from './Controls.vue';
@@ -8,7 +11,9 @@
 
   // Initialize variables
   const i18n = useI18n({ useScope: 'global' });
+  const util = new Utility();
   const credit = ref('');
+  const creditRef = ref(); // Clipping box around the credit text
   const isClosed = ref(true); // Popup animation state
   const isSettingsOpen = ref(false); // Game keys are ignored while settings is open
   const isClosing = ref(false);
@@ -18,6 +23,7 @@
   // Add event listener(s)
   function addEventListeners() {
     window.addEventListener('setCredit', setCredit);
+    window.addEventListener('resize', updateCreditScroll);
     window.addEventListener('popupOpened', popupOpened);
     window.addEventListener('popupClosed', popupClosed);
     window.addEventListener('popupClosing', popupClosing);
@@ -32,6 +38,7 @@
   // Remove event listeners
   function removeEventListeners() {
     window.removeEventListener('setCredit', setCredit);
+    window.removeEventListener('resize', updateCreditScroll);
     window.removeEventListener('popupOpened', popupOpened);
     window.removeEventListener('popupClosed', popupClosed);
     window.removeEventListener('popupClosing', popupClosing);
@@ -44,7 +51,13 @@
   }
 
   function setCredit(e) {
-    if (e.detail.text) credit.value = e.detail.text;
+    if (e.detail.text) credit.value = sanitizeLevelHtml(e.detail.text); // Author names come from level packs
+    updateCreditScroll();
+  }
+
+  // Long credits scroll to their end, pause, then restart
+  function updateCreditScroll() {
+    nextTick(function() { util.scrollOverflowingText(creditRef.value); });
   }
 
   function pauseLevel() {
@@ -54,9 +67,9 @@
         class: 'pause',
         text: i18n.t('popup.text.paused'),
         inputs: [
-          { value: i18n.t('popup.button.exit'), type: 'button', shortcut: 'KeyE', callback: function(e) { app.exitCampaign(); }},
-          { value: i18n.t('popup.button.retry'), type: 'button', shortcut: 'KeyR', callback: function(e) { app.level.retryLevel(); }},
-          { value: i18n.t('popup.button.play'), type: 'button', shortcut: 'Space', callback: function(e) { app.resumeLevel(); }}
+          { value: i18n.t('popup.button.exit'), type: 'button', shortcut: 'exitLevel', callback: function(e) { app.exitCampaign(); }},
+          { value: i18n.t('popup.button.retry'), type: 'button', shortcut: 'retry', callback: function(e) { app.level.retryLevel(); }},
+          { value: i18n.t('popup.button.play'), type: 'button', shortcut: 'menuConfirm', callback: function(e) { app.resumeLevel(); }}
         ]
       }
     }));
@@ -107,51 +120,13 @@
     if (isClosed.value == true || isClosing.value === true) {
       // Ignore events from inputs
       if (e.target.value == null) {
-        if (e.code == 'Escape') {
-          e.preventDefault();
-          pauseLevel();
-        }
-        else if (e.code == 'KeyE') {
-          app.exitCampaign();
-        }
-        else if (e.code == 'KeyR') {
-          app.level.retryLevel();
-        }
-        else if (e.code == 'KeyC') {
-          app.player.restart();
-        }
-        else if (e.code == 'KeyA' || e.code == 'ArrowLeft') {
-          if (app.play == true) {
-            app.player.setControls('left', -1);
-          }
-        }
-        else if (e.code == 'KeyD' || e.code == 'ArrowRight') {
-          if (app.play == true) {
-            app.player.setControls('right', 1);
-          }
-        }
-        else {
-          var jumpKeys = ['Space', 'Enter', 'ArrowUp', 'KeyW'];
-          if (e.code == 'ArrowUp') e.preventDefault(); // Don't also scroll the multiplayer chat
-          if (isInputEnabled.value === true && jumpKeys.indexOf(e.code) > -1) {
-            // Jump if one of the keys is pressed
-            app.player.jump();
-          }
-
-          // Enable input immediately
-          isInputEnabled.value = true;
-        }
+        gameplayKeydown(e, { pause: pauseLevel, exit: () => app.exitCampaign(), isInputEnabled });
       }
     }
   }
 
   function keyup(e) {
-    if (e.code == 'KeyA' || e.code == 'ArrowLeft') {
-      app.player.setControls('left', 0);
-    }
-    else if (e.code == 'KeyD' || e.code == 'ArrowRight') {
-      app.player.setControls('right', 0);
-    }
+    gameplayKeyup(e);
   }
 
   function getHighScore() {
@@ -197,7 +172,9 @@
       <ButtonSettings class="button right fade-in" />
     </div>
     <div class="footer">
-      <div id="credit" class="credit button fade-in disabled" v-html="credit" v-if="credit"></div>
+      <div id="credit" class="credit button fade-in disabled" v-if="credit">
+        <div class="credit-text" ref="creditRef"><span v-html="credit"></span></div>
+      </div>
       <Controls />
     </div>
   </div>

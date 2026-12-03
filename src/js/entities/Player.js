@@ -78,13 +78,18 @@ class Player extends Cube {
     // Prevent setting colors
   }
 
+  // Multiplayer name, stored without textEnabled (that would also write it into exported level JSON)
+  setText(text) {
+    if (text != null) this.text = text;
+  }
+
   setScale(scale = {}, updateOrigin = true) {
     super.setScale(scale, updateOrigin);
   }
 
   update(delta, alpha) {
     // Calculate input buffer (deterministic mode does this per physics tick in updateJumpBuffer)
-    var isDeterministic = (typeof app !== 'undefined' && app.storage) ? app.storage.getSettings().invalidatingSettings.deterministic === true : false;
+    var isDeterministic = (typeof app !== 'undefined' && app.storage) ? app.storage.readSettings().invalidatingSettings.deterministic === true : false;
     if (this.jumpBuffer > 0 && !isDeterministic) {
       this.jumpBuffer -= delta; // ms
 
@@ -216,7 +221,7 @@ class Player extends Cube {
       // render-interpolated value (see Cube.update's alpha blend) that can offset the rope's anchor
       // by a wall-clock-timing-dependent amount; non-deterministic mode keeps the original
       // (interpolated) source so existing runs/records made against that behavior stay comparable.
-      var isDeterministic = (typeof app !== 'undefined' && app.storage) ? app.storage.getSettings().invalidatingSettings.deterministic === true : false;
+      var isDeterministic = (typeof app !== 'undefined' && app.storage) ? app.storage.readSettings().invalidatingSettings.deterministic === true : false;
       var originX = isDeterministic ? this.body.position.x : this.position.x;
       var originY = isDeterministic ? -this.body.position.y : this.position.y;
 
@@ -238,14 +243,16 @@ class Player extends Cube {
           x: p1.x + ((p2.x - p1.x) * percent),
           y: p1.y + ((p2.y - p1.y) * percent)
         };
-        var collision = Query.point(app.engine.world.bodies, point);
-        
+        var candidates = app.physicsGrid.getBodiesAt(point) || app.engine.world.bodies; // Only bodies around the point, same result as checking all of them
+        var collision = Query.point(candidates, point);
+
         // Add rope if collision detected
         if (collision.length > 0 && collision[0].class != "player") {
-          // Check if object is visible or on zero z-plane
-          var obj = app.level.getObjectByName(collision[0].name);
+          // Check if object is visible and on a plane the player collides with
+          var hit = collision[0].object3D;
+          var obj = (hit != null && hit.parent === app.level) ? hit : app.level.getObjectByName(collision[0].name);
           if (obj.visible == true) {
-            if (obj.position.z == 0) {
+            if (app.physicsLayers.canTouch(this, obj)) {
               app.level.add(this.rope);
               this.rope.addJoints(this.body, collision[0], point); // bodyA, bodyB, point
               this.updateRope();
@@ -283,11 +290,25 @@ class Player extends Cube {
     app.level.remove(this.rope);
   }
 
+  // The light lives in the scene (see App) so hiding the player never changes the light count, which rebuilds every material
+  syncLight() {
+    var light = this.light;
+    if (light == null || light.parent === this) return;
+    if (this.lightIntensity == null) this.lightIntensity = light.intensity;
+    var isShown = true; // Dark whenever the player itself wouldn't be drawn, like before
+    for (var node = this; node != null; node = node.parent) {
+      if (node.visible === false || (node.parent == null && node.isScene !== true)) isShown = false;
+    }
+    light.intensity = isShown ? this.lightIntensity : 0;
+    light.position.copy(this.position);
+    light.updateMatrixWorld();
+  }
+
   kill() {
     if (this.isFrozen() == false) {
       this.freeze(true);
       this.visible = false;
-      var settings = app.storage.getSettings();
+      var settings = app.storage.readSettings();
       var isDeterministic = settings.invalidatingSettings.deterministic === true;
       // Respawn in 1 second (bypasses manual respawn gate, this is automatic); deterministic mode counts 60 ticks
       if (isDeterministic) this.killTicks = 60;
@@ -315,7 +336,7 @@ class Player extends Cube {
             position: {
               x: originX + (col * scale.x) + (scale.x / 2),
               y: originY + (row * scale.y) + (scale.y / 2),
-              z: 0
+              z: app.physicsLayers.isLayered() ? this.position.z : 0 // Layered 3D physics keeps them on the player's layer
             },
             rotation: { x: 0, y: 0, z: randAngle },
             scale: { x: scale.x, y: scale.y, z: scale.z },
@@ -469,8 +490,8 @@ class Player extends Cube {
           text: 'popup.text.seconds',
           description: hasNewScore ? 'popup.description.new_record' : null,
           inputs: [
-            { value: 'popup.button.retry', type: 'button', class: 'retry', shortcut: 'KeyR', callback: function() { app.level.retryLevel(); window.dispatchEvent(new CustomEvent('closePopup')); }},
-            { value: 'popup.button.continue', type: 'button', shortcut: 'Space', callback: function() { app.level.exitLevel(); window.dispatchEvent(new CustomEvent('closePopup')); }}
+            { value: 'popup.button.retry', type: 'button', class: 'retry', shortcut: 'retry', callback: function() { app.level.retryLevel(); window.dispatchEvent(new CustomEvent('closePopup')); }},
+            { value: 'popup.button.continue', type: 'button', shortcut: 'menuConfirm', callback: function() { app.level.exitLevel(); window.dispatchEvent(new CustomEvent('closePopup')); }}
           ]
         }
       }));
@@ -549,12 +570,9 @@ class Player extends Cube {
     app.assets.audio.play('teleport');
   }
 
-  addTexture(skin) {
+  addTexture(skin, onLoad) {
     // Check if skin URL exists
     if (skin.url) {
-      // Fix public path (v2.2.3+)
-      skin.url = skin.url.replace('img/png/skins/', './png/');
-
       // Load texture using url
       var loader = new TextureLoader();
       loader.load(skin.url, 
@@ -569,6 +587,7 @@ class Player extends Cube {
           this.skin.url = skin.url;
           this.add(this.skin);
           this.updateMatrixWorld(); // Compute world matrix for new skin child
+          if (onLoad) onLoad();
         }.bind(this),
         undefined,
         function(err) {

@@ -5,8 +5,9 @@ import fa from '../json/i18n/fa.json';
 import fr from '../json/i18n/fr.json';
 import ko from '../json/i18n/ko.json';
 import hi from '../json/i18n/hi.json';
+import { storage } from './StorageManager.js';
 
-const settings = JSON.parse(localStorage.getItem('settings') || '{}');
+const settings = storage.readSettings();
 const i18n = createI18n({
   legacy: false,
   locale: settings.language || 'en',

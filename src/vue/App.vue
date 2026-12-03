@@ -6,11 +6,13 @@
   import { App } from '../js/App.js';
   import { useI18n } from 'vue-i18n';
   import UI from './UI.vue';
+  import LevelEditorOverlay from './LevelEditorOverlay.vue';
 
   // Initialize app and expose to window scope
   const util = new Utility();
   const i18n = useI18n({ useScope: 'global' });
   var canvas = ref();
+  var levelEditorOverlay = ref();
   var app = window.app = new App();
 
   // Mute Android audio when state is inactive
@@ -59,6 +61,7 @@
   // Initialize app after canvas has been mounted
   onMounted(function() {
     app.init(canvas.value, loadMods);
+    app.levelEditor.setGridCanvas(levelEditorOverlay.value.gridCanvas); // Created synchronously by init
     addEventListeners();
     updateLanguageAttribute();
   });
@@ -71,4 +74,5 @@
 <template>
   <canvas ref="canvas"></canvas>
   <UI />
+  <LevelEditorOverlay ref="levelEditorOverlay" />
 </template>

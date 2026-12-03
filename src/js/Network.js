@@ -25,6 +25,19 @@ class Network extends EventDispatcher {
     this.addPeerListeners(this.peer);
   }
 
+  // Firefox extension asks to share chat and names with other players (optional data_collection in its manifest), call from a click
+  async requestDataConsent() {
+    var permissions = globalThis.browser?.permissions;
+    if (permissions?.request == null) return true; // Not the Firefox extension
+    try {
+      return await permissions.request({ data_collection: ['personalCommunications'] });
+    }
+    catch (err) {
+      console.error(err);
+      return false;
+    }
+  }
+
   connect(id, options) {
     // Prepend prefix to id (introduced in v2.4.0)
     id = (this.prefix + '-' + id).toLowerCase();

@@ -22,6 +22,18 @@ class Teleport extends Cube {
   setColors() {
     // Prevent setting colors
   }
+
+  // Where this sends blocks from its "x,y" or "x,y,z" text, null for a "#" coordinate (kept as is) or a missing z
+  getDestination() {
+    const position = this.text?.split(',') || [];
+    const isKept = value => value != null && value.trim() === '#';
+    const z = (position.length > 2 && position[2].trim() !== '') ? Number(position[2]) : NaN;
+    return {
+      x: isKept(position[0]) ? null : Number(position[0] || 0),
+      y: isKept(position[1]) ? null : Number(position[1] || 0),
+      z: isNaN(z) ? null : z
+    };
+  }
 }
 
 export { Teleport };

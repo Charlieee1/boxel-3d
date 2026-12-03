@@ -10,21 +10,17 @@
 - Level editor guide
 - Proper intangible objects
 - Automatically reset (restart) level when making modifications
-- Drawing mode (like thin build but each block is placed on each (every 5th?) mouse movement)
 - Better platformer friction
-- Say which level will be deleted in level editor popup
+- Fine control block properties
 
 # Settings
-- Move level editor settings to own tab
 - External resources
   - Level packs
   - Skins
 - Deterministic mode fine-control settings
-- Cap FPS to 60 (disable interpolation)
-- Anti lag (does extra physics simulation calls between rendering calls to catch up)
-- Separate moving background from rotating camera
-- Change old backgrounds setting to background & default block recolour and apply to all levels
-- Clean thumbnails setting
+- Allow using any old physics
+  - Disable interpolation
+  - Control interpolation frames separate from rendered frames
 
 # QOL
 - Lines from teleport blocks to destinations
@@ -32,16 +28,12 @@
   - For level editor, setting
 - Show only levels not completed by player in level select menu
 - Pre-load next level
-- Make long level credits scroll
-- Random level button
-- Optimize restart/respawn for lag
-- Heavy optimizations
+- Rewrite matter.js into rust
 
 # Extra features
 - Gravity preservation glitch working for campaign levels
 - Allow jumping by clicking instantly after closing textbox
 - Separate level packs in carousel
-- Send short skin urls to other players in multiplayer
 - Playing all songs instead of just one
 - Add other mods into the game
 - Add mod hooks
@@ -51,9 +43,6 @@
   - Breakable block
     - Spiky player can break through
 - Resizable game popup
-- Download levels to level editor/localStorage (caching)
-  - In game levels can only be downloaded to level editor
-  - Maximum of 30 downloaded levels in localStorage
 - Change UI colouring and style
 - Light blocks and baked lighting
 - Trigger blocks
@@ -66,4 +55,7 @@
     - Intangibility
     - Visibility
     - Level-specific UI
-- Multi-layer physics
+- True 3d physics
+- 3d gameplay
+  - Mouse look
+  - Platformer in 4 directions

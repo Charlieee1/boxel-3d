@@ -1,4 +1,5 @@
 <script setup>
+  import * as keybinds from '../js/Keybinds.js';
   import { ref, toRaw, onBeforeMount, onMounted, onUnmounted } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { Utility } from '../js/Utility.js';
@@ -6,7 +7,8 @@
   import Carousel from './Carousel.vue';
   import MenuBackground from './MenuBackground.vue';
   import PopupLevelSelector from './PopupLevelSelector.vue';
-  import { levels, themes } from '../js/Data.js';
+  import { levels, themes, fetchLevelJSON, cacheLevel, uncacheLevel, getLevelIndex, getLevelPath, isFromCommunityPack } from '../js/Data.js';
+  import { sanitizeLevelHtml } from '../js/SafeHtml.js';
 
   // Initialize variables
   const i18n = useI18n({ useScope: 'global' });
@@ -15,6 +17,7 @@
   var items = ref([]); // Carousel items
   var selectedItem = ref();
   var scores = app.storage.getScores();
+  var cachedLevels = new Set(Object.keys(app.storage.getCachedLevels())); // Paths of downloaded external levels
   var settings = app.storage.getSettings();
   var progress = parseInt(settings.selectedLevel);
   var preventAutoPlay = false;
@@ -45,6 +48,41 @@
     return app.storage.getThumbnail(key);
   }
 
+  function getDownloadIcon(item) {
+    return cachedLevels.has(getLevelPath(item)) ? 'delete' : 'download';
+  }
+
+  // External levels can be downloaded to the level cache, or deleted from it
+  async function toggleDownload(item, action) {
+    if (action.busy) return;
+    var path = getLevelPath(item);
+    if (cachedLevels.has(path)) {
+      uncacheLevel(item);
+      cachedLevels.delete(path);
+    }
+    else {
+      action.busy = true;
+      var cached = await cacheLevel(item);
+      action.busy = false;
+      if (!cached) return;
+      cachedLevels.add(path);
+    }
+    action.icon = getDownloadIcon(item);
+  }
+
+  // Copies a level to the level editor, from the level cache when it was downloaded (the cached copy isn't changed)
+  async function copyToLevelEditor(item, action) {
+    if (action.busy) return;
+    var path = getLevelPath(item);
+    var json = app.storage.getCachedLevel(path);
+    if (json == null) {
+      action.busy = true;
+      json = await fetchLevelJSON(path);
+      action.busy = false;
+    }
+    if (json != null) app.storage.setLevelData(null, json);
+  }
+
   function updateSelectedItem(e) {
     // Open the settings data page if the add button is clicked
     if (e.detail?.class === 'add-button') {
@@ -58,13 +96,13 @@
     else if (selectedItem.value == e.detail) playSelectedItem();
     selectedItem.value = e.detail;
     settings = app.storage.getSettings();
-    settings.selectedLevel = app.level.getLevelIndex(selectedItem.value.title, toRaw(selectedItem.value)) + 1;
+    settings.selectedLevel = getLevelIndex(selectedItem.value.title, toRaw(selectedItem.value)) + 1;
     app.updateSettings(settings);
     updateDescription();
   }
 
   function updateDescription() {
-    var index = app.level.getLevelIndex(selectedItem.value.title, toRaw(selectedItem.value));
+    var index = getLevelIndex(selectedItem.value.title, toRaw(selectedItem.value));
     var count = 0;
 
     // Loop through packs array
@@ -80,6 +118,7 @@
               description.value += ' - <a class="' + link.class + '" href="' + link.url + '" target="' + link.target + '"><img src="' + link.icon + '"> ' + link.text + '</a>'
             });
           }
+          description.value = sanitizeLevelHtml(description.value); // Pack titles and links can come from external packs
         }
         count++;
       });
@@ -136,8 +175,11 @@
         // Assign item values
         item.class = score ? 'completed' : 'uncompleted'; // Styled per theme in Main.scss
         item.url = url;
-        item.subtitle = item.description || item.title;
+        item.subtitle = sanitizeLevelHtml(item.description || item.title); // Shown as HTML, packs can come from anywhere
+        item.label = sanitizeLevelHtml(item.label);
         item.theme = pack.theme;
+        item.actions = [{ icon: 'upload', callback: copyToLevelEditor }];
+        if (isFromCommunityPack(item.title, item)) item.actions.push({ icon: getDownloadIcon(item), callback: toggleDownload });
         items.value.push(item);
       })
     });
@@ -155,6 +197,12 @@
     window.dispatchEvent(new CustomEvent('openLevelSelectorPopup'));
   }
 
+  function selectRandomLevel() {
+    // Click a random unselected level so the carousel's normal selection path runs without playing it
+    var others = document.querySelectorAll('.content .carousel .item:not(.add-button):not(.selected)');
+    if (others.length > 0) others[Math.floor(Math.random() * others.length)].click();
+  }
+
   function openDiscord() {
     util.openLink('https://discord.gg/j8fvd4UvbE', '_blank');
   }
@@ -162,13 +210,13 @@
   function keydown(e) {
     // Ignore events from inputs
     if (e.target.value == null) {
-      var jumpKeys = ['Space', 'Enter', 'ArrowUp', 'KeyW'];
-      if (jumpKeys.indexOf(e.code) > -1) {
+      // "Select / Confirm" or the carousel-only select keys
+      if (keybinds.matches(e, 'menuConfirm') || keybinds.matches(e, 'menuCarouselSelect')) {
         e.preventDefault(); // Prevent scrolling
         playSelectedItem();
       }
       
-      if (e.code == 'Escape' || e.code == 'KeyE') {
+      if (e.code == 'Escape' || keybinds.matches(e, 'menuBack')) {
         e.preventDefault();
         exitLevelPicker();
       }
@@ -205,6 +253,9 @@
       </a>
       <a class="button fade-in right" @click="openLevelSelector" :title="i18n.t('popup.text.search')">
         <span class="material-symbols-rounded">search</span>
+      </a>
+      <a class="button fade-in" @click="selectRandomLevel" :title="i18n.t('level_picker.button.random')">
+        <img :src="'./svg/random.svg'">
       </a>
       <a class="button fade-in" @click="openDiscord" :title="i18n.t('level_picker.button.discord')">
         <img :src="'./svg/discord.svg'">

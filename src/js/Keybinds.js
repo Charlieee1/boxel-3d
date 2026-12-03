@@ -1,0 +1,171 @@
+// Every rebindable action; `defaults` is the two keybind slots, a binding is a KeyboardEvent.code (or "Shift" for either Shift) with optional "Ctrl+"/"Alt+"/"Meta+"/"Shift+" prefixes
+export const KEYBIND_ACTIONS = [
+  // Gameplay (campaign and level editor playtesting)
+  { id: 'moveLeft', section: 'gameplay', label: 'Move Left', defaults: ['KeyA', 'ArrowLeft'] },
+  { id: 'moveRight', section: 'gameplay', label: 'Move Right', defaults: ['KeyD', 'ArrowRight'] },
+  { id: 'jump', section: 'gameplay', label: 'Jump', defaults: ['Space', 'KeyW'] },
+  { id: 'jumpAlt', section: 'gameplay', label: 'Jump (Alternate)', defaults: ['ArrowUp', 'Enter'] },
+  { id: 'retry', section: 'gameplay', label: 'Retry Level', defaults: ['KeyR', null] },
+  { id: 'respawn', section: 'gameplay', label: 'Respawn at Checkpoint', defaults: ['KeyC', null] },
+  { id: 'pause', section: 'gameplay', label: 'Pause', defaults: ['Escape', null] },
+  { id: 'exitLevel', section: 'gameplay', label: 'Exit Level', defaults: ['KeyE', null] },
+
+  // Menu navigation
+  { id: 'menuBack', section: 'menu', label: 'Back / Close', defaults: ['Escape', 'KeyE'] },
+  { id: 'menuConfirm', section: 'menu', label: 'Select / Confirm', defaults: ['Space', 'Enter'] },
+  { id: 'menuCarouselSelect', section: 'menu', label: 'Select (Level & Skin Carousels Only)', defaults: ['KeyW', 'ArrowUp'] }, // Popups don't close on these
+  { id: 'menuPrevious', section: 'menu', label: 'Previous', defaults: ['KeyA', 'ArrowLeft'] },
+  { id: 'menuNext', section: 'menu', label: 'Next', defaults: ['KeyD', 'ArrowRight'] },
+
+  // Level editor (`palette` lists it in the "P" command palette, `shorthand` is an exact palette search that ranks it first)
+  { id: 'editorExit', section: 'editor', label: 'Exit Level Editor', defaults: ['Escape', 'KeyE'] },
+  { id: 'editorSave', section: 'editor', label: 'Save Level', defaults: ['Ctrl+KeyS', null] },
+  { id: 'editorUndo', section: 'editor', label: 'Undo', defaults: ['Ctrl+KeyZ', null] },
+  { id: 'editorRedo', section: 'editor', label: 'Redo', defaults: ['Ctrl+Shift+KeyZ', null] },
+  { id: 'editorMoveTool', section: 'editor', label: 'Move Gizmo', defaults: ['KeyG', 'KeyT'] },
+  { id: 'editorScaleTool', section: 'editor', label: 'Scale Gizmo', defaults: ['KeyS', null] },
+  { id: 'editorRotateTool', section: 'editor', label: 'Rotate Gizmo', defaults: ['KeyR', null] },
+  { id: 'editorPuttyTool', section: 'editor', label: 'Putty Gizmo', defaults: ['KeyF', null] },
+  { id: 'editorDuplicate', section: 'editor', label: 'Duplicate', defaults: ['KeyD', null], palette: true },
+  { id: 'editorDelete', section: 'editor', label: 'Delete', defaults: ['KeyX', null] },
+  { id: 'editorMoveToCurrentZ', section: 'editor', label: 'Move to Current Z', defaults: ['Digit0', null], palette: true },
+  { id: 'editorToggleIntangibility', section: 'editor', label: 'Toggle Intangibility', defaults: ['KeyK', null], palette: true },
+  { id: 'editorConfirm', section: 'editor', label: 'Confirm', defaults: ['KeyC', null] },
+  { id: 'editorCancel', section: 'editor', label: 'Cancel', defaults: ['KeyV', null] },
+  { id: 'editorBlockTypePicker', section: 'editor', label: 'Block Type Picker (Hold)', defaults: ['KeyA', null], held: true },
+  { id: 'editorDragMove', section: 'editor', label: 'Drag Move (Hold)', defaults: ['KeyQ', null], held: true },
+  { id: 'editorShiftModifier', section: 'editor', label: 'Lock Putty Angle / Duplicate While Dragging / Copy Colour On Click (Hold)', defaults: ['Shift', null], held: true },
+  { id: 'editorToggleMultiselect', section: 'editor', label: 'Toggle Multiselect', defaults: ['KeyM', null], palette: true },
+  { id: 'editorFlipStart', section: 'editor', label: 'Start Flip', defaults: ['KeyB', null] },
+  { id: 'editorFlipVertical', section: 'editor', label: 'Flip Vertical', settingsLabel: 'Flip Vertical (After Start Flip)', defaults: ['KeyB', null], palette: true, chord: true },
+  { id: 'editorFlipHorizontal', section: 'editor', label: 'Flip Horizontal', settingsLabel: 'Flip Horizontal (After Start Flip)', defaults: ['KeyN', null], palette: true, chord: true },
+  { id: 'editorToggleForceBuild', section: 'editor', label: 'Toggle Force Build', defaults: ['KeyN', null], palette: true },
+  { id: 'editorDeselect', section: 'editor', label: 'Deselect', defaults: ['Shift+KeyN', null], palette: true },
+  { id: 'editorResetCamera', section: 'editor', label: 'Reset Camera', defaults: ['BracketLeft', null], palette: true },
+  { id: 'editorSetCameraPosition', section: 'editor', label: 'Set Camera Position', defaults: ['BracketRight', null], palette: true },
+  { id: 'editorCycleSnapMode', section: 'editor', label: 'Cycle Snap Mode', defaults: ['Comma', null], palette: true },
+  { id: 'editorPlacePivot', section: 'editor', label: 'Place Rotation Pivot', defaults: ['Period', null], palette: true },
+  { id: 'editorCommandPalette', section: 'editor', label: 'Command Palette', defaults: ['KeyP', null] },
+  { id: 'editorToggleFastBuild', section: 'editor', label: 'Toggle Fast Build: Full', defaults: [null, null], palette: true, shorthand: 'fd' },
+  { id: 'editorToggleThinBuild', section: 'editor', label: 'Toggle Fast Build: Thin', defaults: [null, null], palette: true, shorthand: 'tn' },
+  { id: 'editorToggleDrawBuild', section: 'editor', label: 'Toggle Fast Build: Draw', defaults: [null, null], palette: true, shorthand: 'dw' },
+  { id: 'editorToggleHoverPreview', section: 'editor', label: 'Toggle Hover Preview', defaults: [null, null], palette: true, shorthand: 'hp' },
+  { id: 'editorCutOut', section: 'editor', label: 'Cut Out', defaults: [null, null], palette: true, shorthand: 'co' },
+  { id: 'editorChain', section: 'editor', label: 'Chain', defaults: [null, null], palette: true, shorthand: 'ch' }
+];
+
+const ACTIONS_BY_ID = Object.fromEntries(KEYBIND_ACTIONS.map(action => [action.id, action]));
+const MODIFIER_PREFIXES = ['Ctrl', 'Alt', 'Meta', 'Shift'];
+const SHIFT_CODES = ['ShiftLeft', 'ShiftRight']; // Both bind as "Shift", left and right aren't distinguished
+
+// Default "keybinds" settings object: action id -> [slot 1, slot 2]
+export function getDefaultKeybinds() {
+  return Object.fromEntries(KEYBIND_ACTIONS.map(action => [action.id, [...action.defaults]]));
+}
+
+// The action's two current bindings, from settings or its defaults
+export function getBindings(id) {
+  return app.storage.readSettings().keybinds?.[id] || ACTIONS_BY_ID[id]?.defaults || [];
+}
+
+// The KeyboardEvent.code part of a binding, without modifiers
+export function getBindingCode(binding) {
+  if (!binding) return null;
+  var code = binding.split('+').pop();
+  return SHIFT_CODES.includes(code) ? 'Shift' : code; // Older saves stored ShiftLeft/ShiftRight
+}
+
+// Whether a KeyboardEvent.code is the binding's key
+function codeMatches(eventCode, bindingCode) {
+  return bindingCode === 'Shift' ? SHIFT_CODES.includes(eventCode) : eventCode === bindingCode;
+}
+
+// Listed modifiers must be held, unlisted Ctrl/Alt/Meta must not be, unlisted Shift is ignored
+export function matchesBinding(e, binding) {
+  if (!binding) return false;
+  var parts = binding.split('+');
+  parts.pop();
+  if (!codeMatches(e.code, getBindingCode(binding))) return false;
+  var held = { Ctrl: !!e.ctrlKey, Alt: !!e.altKey, Meta: !!e.metaKey, Shift: !!e.shiftKey };
+  var self = { ControlLeft: 'Ctrl', ControlRight: 'Ctrl', AltLeft: 'Alt', AltRight: 'Alt', MetaLeft: 'Meta', MetaRight: 'Meta' }[e.code]; // A lone modifier key sets its own flag
+  return MODIFIER_PREFIXES.every(mod => {
+    if (parts.includes(mod)) return held[mod];
+    return mod === 'Shift' || mod === self || held[mod] === false;
+  });
+}
+
+// Whether a key event triggers the action
+export function matches(e, id) {
+  return getBindings(id).some(binding => matchesBinding(e, binding));
+}
+
+// The action a key event triggers out of `ids`; the binding with the most modifiers wins (Shift+N over N), then list order
+export function findMatch(e, ids) {
+  var best = null, bestMods = -1;
+  ids.forEach(id => getBindings(id).forEach(binding => {
+    if (!matchesBinding(e, binding)) return;
+    var mods = binding.split('+').length - 1;
+    if (mods > bestMods) { best = id; bestMods = mods; }
+  }));
+  return best;
+}
+
+// Code-only match, for releasing held actions regardless of modifiers
+export function matchesCode(e, id) {
+  return getBindings(id).some(binding => binding != null && codeMatches(e.code, getBindingCode(binding)));
+}
+
+// Whether any key bound to the action is down in a { code: true } map
+export function isHeld(id, keys) {
+  return getBindings(id).some(binding => {
+    var code = getBindingCode(binding);
+    return code != null && (code === 'Shift' ? SHIFT_CODES.some(shift => keys[shift] === true) : keys[code] === true);
+  });
+}
+
+// Builds a binding string from a key event
+export function bindingFromEvent(e) {
+  var code = e.code;
+  var isModifierKey = /^(Control|Alt|Meta|Shift)(Left|Right)$/.test(code);
+  if (isModifierKey) return SHIFT_CODES.includes(code) ? 'Shift' : code; // A modifier pressed on its own binds as itself
+  var mods = [];
+  if (e.ctrlKey) mods.push('Ctrl');
+  if (e.altKey) mods.push('Alt');
+  if (e.metaKey) mods.push('Meta');
+  if (e.shiftKey) mods.push('Shift');
+  return [...mods, code].join('+');
+}
+
+const KEY_NAMES = {
+  Space: 'Space', Enter: 'Enter', Escape: 'Esc', Backspace: 'Backspace', Tab: 'Tab',
+  ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',
+  BracketLeft: '[', BracketRight: ']', Comma: ',', Period: '.', Slash: '/', Backslash: '\\',
+  Semicolon: ';', Quote: "'", Backquote: '`', Minus: '-', Equal: '=',
+  Shift: 'Shift', ControlLeft: 'Left Ctrl', ControlRight: 'Right Ctrl',
+  AltLeft: 'Left Alt', AltRight: 'Right Alt', MetaLeft: 'Left Meta', MetaRight: 'Right Meta'
+};
+
+// Human-readable binding, e.g. "Ctrl+Shift+Z"
+export function formatBinding(binding) {
+  if (!binding) return '';
+  var parts = binding.split('+');
+  parts.pop();
+  var code = getBindingCode(binding);
+  var name = KEY_NAMES[code] || code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num ');
+  return [...parts, name].join('+');
+}
+
+export function getAction(id) {
+  return ACTIONS_BY_ID[id];
+}
+
+// Set while the keybinds settings tab waits for a new key, so menu keys don't also close settings
+let capturing = false;
+
+export function setCapturing(value) {
+  capturing = value;
+}
+
+export function isCapturing() {
+  return capturing;
+}

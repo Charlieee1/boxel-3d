@@ -5,15 +5,22 @@ import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { runBackwardsCompatibility } from './BackwardsCompatibility.js';
 import { convertLevel } from './LevelCompatibility.js';
 import { getPresetTheme } from './ThemePresets.js';
+import { getDefaultKeybinds } from './Keybinds.js';
+
+const DEFAULT_LEVEL_PACKS_URL = 'https://raw.githubusercontent.com/Charlieee1/Boxel-3d-Mods/refs/heads/main/community-levels/community-levels.json';
 
 class StorageManager {
   constructor() {
     this.levelPrefix = 'level_';
     this.thumbnailPrefix = 'thumbnail_';
+    this.cachedLevelsKey = 'cachedLevels'; // Must not contain levelPrefix, getListOfLevels matches it anywhere in a key
+    this.cachedLevelPacksKey = 'cachedLevelPacks'; // Same rule as cachedLevelsKey
     this.thumbnails = new Map(); // In-memory copy so thumbnails can be read synchronously
     this.thumbnailDB = this.openThumbnailDB();
     var loaded = this.migrateLocalThumbnails().then(() => this.loadThumbnails()).catch(err => console.error(err));
     this.thumbnailsReady = Promise.race([loaded, new Promise(resolve => setTimeout(resolve, 5000))]); // Never block startup on a stuck database
+    this.cachedSettings = null; // Parsed settings shared by readSettings(), cleared whenever stored settings change
+    window.addEventListener('storage', e => { if (e.key == null || e.key == 'settings') this.invalidateSettings(); }); // Saved from another tab
   }
 
   // Resolves to null when IndexedDB is unavailable, thumbnails then fall back to localStorage
@@ -113,6 +120,7 @@ class StorageManager {
       if (key.indexOf(this.thumbnailPrefix) == 0) thumbnails.push([key.slice(this.thumbnailPrefix.length), data[key]]);
       else localStorage.setItem(key, data[key]);
     });
+    this.invalidateSettings();
     this.onDataImported(); // Convert before awaiting, so nothing can read unconverted settings
     app.updateSettings(null); // Apply imported settings, including the theme
     window.dispatchEvent(new CustomEvent('settingsImported'));
@@ -140,6 +148,7 @@ class StorageManager {
     var settings = JSON.parse(stored);
     settings.lastSaved = Date.now();
     localStorage.setItem('settings', JSON.stringify(settings));
+    this.invalidateSettings();
   }
 
   getListOfLevels() {
@@ -173,6 +182,57 @@ class StorageManager {
     localStorage.removeItem(key);
   }
 
+  // External levels downloaded in the level picker, by level path, kept apart from the level editor's levels
+  getCachedLevels() {
+    return JSON.parse(localStorage.getItem(this.cachedLevelsKey) || '{}');
+  }
+
+  getCachedLevel(path) {
+    return this.getCachedLevels()[path] || null;
+  }
+
+  setCachedLevel(path, level) {
+    var cached = this.getCachedLevels();
+    cached[path] = level;
+    localStorage.setItem(this.cachedLevelsKey, JSON.stringify(cached));
+  }
+
+  removeCachedLevel(path) {
+    var cached = this.getCachedLevels();
+    delete cached[path];
+    localStorage.setItem(this.cachedLevelsKey, JSON.stringify(cached));
+  }
+
+  // Level pack files of downloaded levels, by pack URL, so their levels still show offline
+  getCachedLevelPacks() {
+    return JSON.parse(localStorage.getItem(this.cachedLevelPacksKey) || '{}');
+  }
+
+  getCachedLevelPack(url) {
+    return this.getCachedLevelPacks()[url] || null;
+  }
+
+  setCachedLevelPack(url, pack) {
+    var cached = this.getCachedLevelPacks();
+    cached[url] = pack;
+    localStorage.setItem(this.cachedLevelPacksKey, JSON.stringify(cached));
+  }
+
+  removeCachedLevelPack(url) {
+    var cached = this.getCachedLevelPacks();
+    delete cached[url];
+    localStorage.setItem(this.cachedLevelPacksKey, JSON.stringify(cached));
+  }
+
+  // Mods clipboard text (Settings > Data), kept under its own key for mods to read
+  getClipboard() {
+    return localStorage.getItem('clipboard');
+  }
+
+  setClipboard(value) {
+    localStorage.setItem('clipboard', value);
+  }
+
   updateLevelDataName(key, name) {
     var levelData = this.getLevelData(key);
     levelData.name = name;
@@ -191,7 +251,6 @@ class StorageManager {
 
     // Update old score if it exists
     if (data != null) {
-      if (data.indexOf(':') >= 0) data += '0'; // Resolve deprecated ##:##
       oldScore = parseInt(data.replace(/[^\d]/g, ''));
     }
 
@@ -217,6 +276,17 @@ class StorageManager {
   }
 
   saveThumbnail(key) {
+    // Clean thumbnails: swap to the default skin for the screenshot, then restore
+    var skin = app.player.skin;
+    var cleanUrl = './png/pink.png';
+    if (app.storage.readSettings().graphics.cleanThumbnails == true && skin && skin.url && skin.url != cleanUrl) {
+      app.player.addTexture({ url: cleanUrl }, () => {
+        app.storage.setThumbnails([[key, app.storage.screenshot({ width: 200, height: 200, zoom: 1 })]]);
+        app.player.addTexture({ url: skin.url });
+      });
+      return;
+    }
+
     // Store screenshot
     var screenshot = app.storage.screenshot({ width: 200, height: 200, zoom: 1 });
     app.storage.setThumbnails([[key, screenshot]]); // Mods call this unbound, so use app.storage instead of this
@@ -248,7 +318,24 @@ class StorageManager {
     }
     settings.lastSaved = Math.max(Date.now(), storedLastSaved + 1);
     localStorage.setItem('settings', JSON.stringify(settings));
+    this.invalidateSettings();
     return true;
+  }
+
+  invalidateSettings() {
+    this.cachedSettings = null;
+  }
+
+  // Shared parsed settings for hot paths, callers must never modify the returned object
+  readSettings() {
+    if (this.cachedSettings == null) this.cachedSettings = this.loadSettings();
+    return this.cachedSettings;
+  }
+
+  // Private copy that callers can modify and pass back to setSettings()
+  getSettings() {
+    var settings = this.readSettings();
+    return typeof structuredClone === 'function' ? structuredClone(settings) : JSON.parse(JSON.stringify(settings));
   }
 
   // Recursively copy keys missing from target, plain objects only
@@ -263,18 +350,21 @@ class StorageManager {
     return target;
   }
 
-  getSettings() {
+  loadSettings() {
     var util = new Utility();
     var storageSettings = localStorage.getItem('settings');
     var defaultSettings = {
       lastSaved: 0,
       language: 'en',
-      levelPacks: 'https://raw.githubusercontent.com/Charlieee1/Boxel-3d-Mods/refs/heads/main/community-levels/community-levels.json',
+      levelPacks: DEFAULT_LEVEL_PACKS_URL,
       selectedLevel: 1,
+      keybinds: getDefaultKeybinds(), // Action id -> [slot 1, slot 2], see Keybinds.js
       levelEditor: {
         autosave: 0,
         snap: 8,
-        visualGrid: false
+        visualGrid: false,
+        thinBuildThickness: 16, // Thin/draw build strip width in world units
+        drawBuildDensity: 5 // Draw build lays a strip every this many pointer moves
       },
       invalidatingSettings: {
         deterministic: false,
@@ -287,12 +377,15 @@ class StorageManager {
       graphics: {
         backgroundMotion: true,
         cameraRotation: true,
+        cleanThumbnails: false,
+        maxFps: 0,
         quality: 10,
         scale: 1,
         stats: false,
         statsMode: 'fps'
       },
       general: {
+        antiLag: false,
         deathParticleColour: '#dc265a',
         deterministicMath: 'firefox',
         disableTextboxes: false,
@@ -330,9 +423,6 @@ class StorageManager {
 
     // Check if new child settings are null by looping through default
     this.fillMissingSettings(settings, defaultSettings);
-
-    // Reformat old settings
-    if (settings.multiplayer.peer.length > 6) settings.multiplayer.peer = this.generateHex('');
 
     // Return settings object
     return settings;
@@ -605,4 +695,7 @@ class StorageManager {
   }
 }
 
-export { StorageManager };
+// Shared instance, so modules loaded before App (Data.js, i18n.js) read settings the same way
+const storage = new StorageManager();
+
+export { StorageManager, storage, DEFAULT_LEVEL_PACKS_URL };

@@ -1,8 +1,9 @@
 <script setup>
-  import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+  import { computed, nextTick, onMounted, onUnmounted, ref, toRaw } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { Utility } from '../js/Utility.js';
-  import { levels as levelData, themes as themeData } from '../js/Data.js';
+  import * as keybinds from '../js/Keybinds.js';
+  import { levels as levelData, themes as themeData, getLevelByIndex } from '../js/Data.js';
   
   // Initialize attributes
   const isOpen = ref(false);
@@ -102,13 +103,12 @@
     if (isOpen.value == true) {
       // Disable key bindings while using input
       if (e.target.tagName != 'INPUT') {
-        var jumpKeys = ['Space', 'Enter'];
-        if (jumpKeys.indexOf(e.code) > -1) {
+        if (keybinds.matches(e, 'menuConfirm')) {
           e.preventDefault(); // Prevent scrolling
           playSelectedLevel();
         }
   
-        if (e.code == 'Escape') {
+        if (e.code == 'Escape' || keybinds.matches(e, 'menuBack')) {
           closeLevelSelectorPopup();
         }
       }
@@ -153,8 +153,8 @@
 
   async function playSelectedLevel() {
     // Popup levels are copies in pack order, so their index finds the exact level entry (titles can be duplicated)
-    const index = levels.value.indexOf(selectedLevel.value);
-    await app.playLevel({ ...selectedLevel.value, source: app.level.getLevelByIndex(index) });
+    const index = levels.value.indexOf(toRaw(selectedLevel.value)); // Unwrap the ref's proxy to find the original entry
+    await app.playLevel({ ...selectedLevel.value, source: getLevelByIndex(index) });
     window.dispatchEvent(new CustomEvent('setPage', { detail: 'campaign' }));
 
     // Update progress
@@ -590,6 +590,7 @@
             ul {
               overflow-x: hidden;
               overflow-y: auto;
+              scroll-padding: 0; // The shared 2.5em list padding exceeds this short box, which blocks wheel scrolling in Firefox
 
               li {
                 line-height: 0.75em;
@@ -690,7 +691,7 @@
       }
     }
   }
-  // Flat Style: settings menu styling from theme variables (set in App.applyThemeStyles)
+  // Flat Style: settings menu styling from theme variables (set in ThemeStyles.js)
   :root[data-theme-flat-style="true"] .level-selector {
     *, *::after { border-radius: calc(var(--theme-corner-scale) * 0.5em); }
 

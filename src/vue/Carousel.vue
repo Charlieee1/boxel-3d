@@ -1,6 +1,7 @@
 <script setup>
   import { onBeforeMount, onMounted, onUnmounted, ref, toRaw, watch } from 'vue';
   import { Utility } from '../js/Utility.js';
+  import * as keybinds from '../js/Keybinds.js';
 
   // Define items for carousel
   const props = defineProps({
@@ -47,6 +48,12 @@
 
     // Play click sound
     app.assets.audio.play('click');
+  }
+
+  // Item buttons shake once when clicked (the class is removed on animationend)
+  function clickAction(item, action) {
+    action.shaking = true;
+    action.callback(item, action);
   }
 
   function selectNext() {
@@ -110,10 +117,10 @@
   function keydown(e) {
     // Ignore events from inputs
     if (e.target.value == null) {
-      if (e.code == 'KeyA' || e.code == 'ArrowLeft') {
+      if (keybinds.matches(e, 'menuPrevious')) {
         selectPrev();
       }
-      else if (e.code == 'KeyD' || e.code == 'ArrowRight') {
+      else if (keybinds.matches(e, 'menuNext')) {
         selectNext();
       }
     }
@@ -149,6 +156,12 @@
           <div class="title" v-if="hideTitle != true" v-html="item.description || item.title"></div>
           <div class="tag" v-if="hideTag != true && item.tag">
             <div v-html="item.tag"></div>
+          </div>
+          <!-- Optional small buttons on the item ([{ icon, callback(item, action) }]), clicking one doesn't select the item -->
+          <div class="actions" v-if="item.actions">
+            <a class="action" v-for="action in item.actions" :class="{ shaking: action.shaking }" @click.stop="clickAction(item, action)" @animationend="action.shaking = false">
+              <span class="material-symbols-rounded">{{ action.icon }}</span>
+            </a>
           </div>
         </div>
         <div class="subtitle" v-if="hideSubtitle != true">

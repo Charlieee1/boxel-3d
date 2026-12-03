@@ -2,6 +2,7 @@
   import { ref, onMounted, onUnmounted } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { Utility } from '../js/Utility.js';
+  import * as keybinds from '../js/Keybinds.js';
 
   // Initialize attributes
   const i18n = useI18n({ useScope: 'global' });
@@ -109,8 +110,8 @@
       // Do not treat typing as a popup action
       if (e.target.type == 'text' || e.target.tagName == 'TEXTAREA' || e.target.isContentEditable === true) return;
 
-      var jumpKeys = ['Space', 'Enter', 'Escape'];
-      if (jumpKeys.indexOf(e.code) > -1) {
+      // Escape always closes, alongside the "Select / Confirm" keybind
+      if (e.code === 'Escape' || keybinds.matches(e, 'menuConfirm')) {
         // Close popup
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -120,7 +121,9 @@
 
       // Check input shortcut
       inputs.value.forEach(input => {
-        if (e.code === input.shortcut) {
+        // A shortcut is a keybind action id, or a raw KeyboardEvent.code
+        var isShortcut = keybinds.getAction(input.shortcut) ? keybinds.matches(e, input.shortcut) : e.code === input.shortcut;
+        if (isShortcut) {
           e.preventDefault();
           e.stopImmediatePropagation();
           runCallback(input.callback, e);

@@ -9,6 +9,28 @@ No internet? No problem. Play offline to beat your high scores.
 
 Changelog:
 
+v2.9.4-m1.3.1
+- Fixed level caching
+- Added drag-and-drop to level editor
+
+v2.9.4-m1.3.0
+- Optimized performance
+- Added random level button
+- Made long level credits scroll
+- Added anti-lag
+- Re-organized some settings
+- Improved level delete message
+- Added multi-layer physics
+- Improved level editor keybinds
+- Added command palette to level editor
+- Added keybinds
+- Added clean thumbnails setting
+- Added drawing fast build mode
+- Added FPS cap setting
+- Added level caching
+- Fixed putty bug
+- Fixed player names not showing in multiplayer
+
 v2.9.4-m1.2.4
 - Re-enabled checkpoint glitch
 - Fixed bug: Settings menu wasn't consistent across all menus

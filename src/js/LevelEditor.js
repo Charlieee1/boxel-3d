@@ -3,6 +3,7 @@ import { Body, Composite, Engine, World } from 'matter-js';
 import { PuttyControls } from './PuttyControls';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
+import * as keybinds from './Keybinds.js';
 
 // Scratch vector reused for world -> screen projection (multiselect marquee).
 const _screenVec = new Vector3();
@@ -85,7 +86,7 @@ class LevelEditor {
     this.puttyHovering = false; // Tracked from PuttyControls' hoveron/hoveroff, DragControls exposes no public getter
 
     // "B,B"/"B,N" chord: flip the selection. First "B" arms indefinitely; a following B or N completes it.
-    this.chordPending = null; // 'B' while armed, else null
+    this.chordPending = null; // 'flip' while armed, else null
 
     // ",": cycles vertex/end snapping mode ('normal' -> 'vertex' -> 'centre' -> 'normal'), overrides plain grid snap while not 'normal' (see keybinds.md).
     this.snapMode = 'normal';
@@ -191,6 +192,7 @@ class LevelEditor {
     if (this.dragMove.enabled) this.dragMoveDown(e);
     else if (this.isMultiselectSelectionStage()) this.multiselectPointerDown(e);
     else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerDown(e);
+    else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerDown(e);
     this.updateRender();
   }
 
@@ -205,6 +207,7 @@ class LevelEditor {
     if (this.isMultiselectSelectionStage()) this.multiselectPointerMove(e);
     else if (this.exclusiveAction?.name === 'fast-build') this.fastBuildPointerMove(e);
     else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerMove(e);
+    else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerMove(e);
 
     // Restore orbit camera speeds once the drag passes the click threshold.
     if (this.isSnapped() == false) {
@@ -221,17 +224,19 @@ class LevelEditor {
     else if (this.isMultiselectSelectionStage()) this.multiselectPointerUp(e);
     else if (this.exclusiveAction?.name === 'fast-build') this.fastBuildPointerUp(e);
     else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerUp(e);
+    else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerUp(e);
     else if (this.exclusiveAction?.name === 'cut-out') this.cutOutPointerUp(e);
     else if (this.exclusiveAction?.name === 'set-pivot') this.resolveCustomPivotClick(e);
     else if (this.isChainAnchorStage()) this.chainAnchorPointerUp(e);
     this.updateRender();
   }
 
-  // Whether an editor mode (drag-move, fast/thin build, multiselect marquee/refine/anchor, cut-out, set-pivot) suppresses vanilla clicking; transform stage is not suppressed.
+  // Whether an editor mode (drag-move, fast/thin/draw build, multiselect marquee/refine/anchor, cut-out, set-pivot) suppresses vanilla clicking; transform stage is not suppressed.
   isVanillaClickingSuppressed() {
     return this.dragMove.enabled
       || this.exclusiveAction?.name === 'fast-build'
       || this.exclusiveAction?.name === 'thin-build'
+      || this.exclusiveAction?.name === 'draw-build'
       || this.exclusiveAction?.name === 'cut-out'
       || this.exclusiveAction?.name === 'set-pivot'
       || this.isChainAnchorStage()
@@ -351,29 +356,41 @@ class LevelEditor {
     app.selectedObject = isGroupMove ? this.exclusiveAction.controlBlock : null;
   }
 
-  // Fast build (hold K): click-place, drag-scale, drag-rotate, drag-move, click to finalize and start the next block.
+  // Fast build: click-place, drag-scale, drag-rotate, drag-move, click to finalize and start the next block.
   toggleFastBuild() {
-    // While active, "K" steps back one stage (like undoing the last click) unless no block is mid-placement, then it disables.
+    // Running it again while active cancels it
     if (this.exclusiveAction?.name === 'fast-build') {
-      this.fastBuildStepBack();
+      this.endFastBuild();
       return;
     }
     if (this.canPerformEditorAction() == false) return;
 
     var action = this.startExclusiveAction('fast-build', {
       confirm: function() {}, // "C" does nothing during fast build
-      cancel: () => this.endFastBuild()
+      cancel: () => this.fastBuildCancel()
     });
     this.setExclusiveActionStage('create');
     action.block = null;
     action.origin = null;
+    action.stepBackArmed = false;
     // Camera stays movable while building - the stages track free mouse movement so orbit doesn't conflict.
+  }
+
+  // "V" steps back one stage, a second "V" with no click in between cancels fast build
+  fastBuildCancel() {
+    var action = this.exclusiveAction;
+    if (action.stepBackArmed) {
+      this.endFastBuild();
+      return;
+    }
+    this.fastBuildStepBack();
+    action.stepBackArmed = true;
   }
 
   fastBuildStepBack() {
     var action = this.exclusiveAction;
 
-    // No block mid-placement -> "K" disables fast build entirely.
+    // No block mid-placement -> disables fast build entirely.
     if (action.stage == 'create' || action.block == null) {
       this.endFastBuild();
       return;
@@ -405,6 +422,7 @@ class LevelEditor {
     if (this.controlsOrbit.moved || this.isSnapped() == false) return;
 
     var action = this.exclusiveAction;
+    action.stepBackArmed = false; // A click in between means the next "V" steps back again
     if (action.stage == 'create') {
       this.fastBuildCreateBlock(e);
       this.setExclusiveActionStage('scale');
@@ -521,7 +539,7 @@ class LevelEditor {
       isStatic: true,
       position: { x: pos.x, y: pos.y, z: this.currentZ },
       rotation: { x: 0, y: 0, z: 0 },
-      scale: { x: app.BOX_SIZE, y: app.BOX_SIZE, z: app.BOX_SIZE }
+      scale: { x: app.BOX_SIZE, y: app.storage.readSettings().levelEditor.thinBuildThickness, z: app.BOX_SIZE }
     });
     app.level.addObject(block);
 
@@ -535,7 +553,12 @@ class LevelEditor {
 
     var raw = app.mouse.getPositionOnPlane(e, this.currentZ);
     if (raw == null) return;
-    var origin = action.origin;
+    var end = this.thinStripEnd(action.origin, raw, action.block);
+    this.setThinStrip(action.block, action.origin, end);
+  }
+
+  // Snapped far end of a thin strip dragged from `origin` to the raw cursor point; `exclude` is the strip itself.
+  thinStripEnd(origin, raw, exclude) {
     var endX, endY;
 
     if (this.snapMode !== 'normal') {
@@ -543,14 +566,20 @@ class LevelEditor {
       // own far end (the end actually being dragged) against other blocks' vertices/end-centres.
       endX = raw.x;
       endY = raw.y;
-      var delta = this.closestTypedFarEndSnap(origin.x, origin.y, endX, endY, this.currentZ, app.BOX_SIZE, action.block);
+      var delta = this.closestTypedFarEndSnap(origin.x, origin.y, endX, endY, this.currentZ, app.storage.readSettings().levelEditor.thinBuildThickness, exclude);
       if (delta) { endX += delta.x; endY += delta.y; }
     }
     else {
       endX = app.mouse.snapToValue(raw.x, app.mouse.snap);
       endY = app.mouse.snapToValue(raw.y, app.mouse.snap);
     }
+    return { x: endX, y: endY };
+  }
 
+  // Shapes `block` into a 1-block-wide strip from `origin` to `end` at the current Z.
+  setThinStrip(block, origin, end) {
+    var endX = end.x;
+    var endY = end.y;
     var length = Math.hypot(endX - origin.x, endY - origin.y);
     var angle = Math.atan2(endY - origin.y, endX - origin.x);
     // Never collapse to a zero-length block; under vertex snap, honor a short-but-real snapped length (grid-snap floor would override a valid nearby vertex match).
@@ -559,14 +588,14 @@ class LevelEditor {
     endX = origin.x + Math.cos(angle) * length;
     endY = origin.y + Math.sin(angle) * length;
 
-    app.level.setObjectProperties(action.block, {
+    app.level.setObjectProperties(block, {
       position: { x: 0.5 * (origin.x + endX), y: 0.5 * (origin.y + endY), z: this.currentZ },
       rotation: { x: 0, y: 0, z: angle },
-      scale: { x: length, y: app.BOX_SIZE, z: app.BOX_SIZE }
+      scale: { x: length, y: app.storage.readSettings().levelEditor.thinBuildThickness, z: app.BOX_SIZE }
     });
 
-    action.block.updateMatrixWorld();
-    action.block.updateHelper();
+    block.updateMatrixWorld();
+    block.updateHelper();
   }
 
   thinBuildPointerUp(e) {
@@ -577,6 +606,88 @@ class LevelEditor {
     // Finalize this block (one history entry per completed block) and start the next one.
     app.levelHistory.save('Added ' + action.block.getClass());
     action.block = null;
+    action.origin = null;
+  }
+
+  // Draw build: right-drag lays thin-build strips between cursor positions sampled every Nth pointer move (drawBuildDensity), one history entry per stroke.
+  toggleDrawBuild() {
+    if (this.exclusiveAction?.name === 'draw-build') {
+      this.endDrawBuild();
+      return;
+    }
+    if (this.canPerformEditorAction() == false) return;
+
+    var action = this.startExclusiveAction('draw-build', {
+      confirm: function() {}, // "C" does nothing during draw build
+      cancel: () => this.endDrawBuild()
+    });
+    action.blocks = null; // strips placed by the current stroke, null when not drawing
+    action.moves = 0;
+    action.origin = null; // where the next strip starts (the previous strip's far end)
+    this.setOrbitRightEnabled(false); // right-drag draws; left/middle/wheel still orbit (pan/zoom, no rotate)
+  }
+
+  endDrawBuild() {
+    // Discard an unfinished stroke (its strips aren't in history yet)
+    this.exclusiveAction?.blocks?.forEach(block => app.level.removeObject(block, true));
+    this.setOrbitRightEnabled(true);
+    this.endExclusiveAction();
+  }
+
+  // Lays one strip from the stroke's last point to the cursor, skipped if the snapped end hasn't moved.
+  drawBuildSegment(e) {
+    var action = this.exclusiveAction;
+    var raw = app.mouse.getPositionOnPlane(e, this.currentZ);
+    if (raw == null) return;
+    var origin = action.origin;
+    var end = this.thinStripEnd(origin, raw, null);
+    if (end.x == origin.x && end.y == origin.y) return;
+
+    var type = this.selectedObjectType;
+    var block = app.level.entityFactory.createObject(type);
+    app.level.setObjectProperties(block, {
+      class: type,
+      isStatic: true,
+      position: { x: origin.x, y: origin.y, z: this.currentZ },
+      rotation: { x: 0, y: 0, z: 0 },
+      scale: { x: app.BOX_SIZE, y: app.BOX_SIZE, z: app.BOX_SIZE }
+    });
+    app.level.addObject(block);
+    this.setThinStrip(block, origin, end);
+
+    action.blocks.push(block);
+    action.origin = end;
+  }
+
+  drawBuildPointerDown(e) {
+    if (e.button !== 2) return; // only the right button draws; left/middle still orbit
+    var action = this.exclusiveAction;
+    if (action.blocks != null) return; // already mid-stroke
+
+    var raw = app.mouse.getPositionOnPlane(e, this.currentZ);
+    if (raw == null) return;
+    action.origin = this.snapPoint({ x: raw.x, y: raw.y, z: this.currentZ }, null);
+    action.blocks = [];
+    action.moves = 0;
+  }
+
+  drawBuildPointerMove(e) {
+    var action = this.exclusiveAction;
+    if (action.blocks == null) return; // not drawing
+
+    action.moves++;
+    if (action.moves % app.storage.readSettings().levelEditor.drawBuildDensity == 0) this.drawBuildSegment(e);
+  }
+
+  drawBuildPointerUp(e) {
+    if (e.button !== 2) return;
+    var action = this.exclusiveAction;
+    if (action.blocks == null) return;
+
+    // Close the stroke at the release point, then save it as one history entry.
+    this.drawBuildSegment(e);
+    if (action.blocks.length > 0) app.levelHistory.save('Added ' + action.blocks[0].getClass());
+    action.blocks = null;
     action.origin = null;
   }
 
@@ -667,7 +778,6 @@ class LevelEditor {
 
     // Only the marquee stage draws a rectangle; in refine a left-drag is just a camera pan.
     if (this.isMultiselectMarquee()) {
-      this.showMarquee();
       this.updateMarqueeRect(m.x1, m.y1, m.x2, m.y2);
       this.setMultiselectSelection(this.objectsInScreenRect(m.x1, m.y1, m.x2, m.y2));
     }
@@ -786,36 +896,17 @@ class LevelEditor {
     delete obj._msOriginalColor;
   }
 
-  // ----- Marquee overlay (a plain DOM rectangle in screen space) -----
-
-  ensureMarqueeElement() {
-    if (this.marqueeElement) return this.marqueeElement;
-    var el = document.createElement('div');
-    el.style.position = 'fixed';
-    el.style.border = '1px solid #00ffff';
-    el.style.background = 'rgba(0, 255, 255, 0.15)';
-    el.style.pointerEvents = 'none';
-    el.style.zIndex = '9999';
-    el.style.display = 'none';
-    document.body.appendChild(el);
-    this.marqueeElement = el;
-    return el;
-  }
-
-  showMarquee() {
-    this.ensureMarqueeElement().style.display = 'block';
-  }
+  // ----- Marquee overlay (drawn by LevelEditorOverlay.vue) -----
 
   updateMarqueeRect(x1, y1, x2, y2) {
-    var el = this.ensureMarqueeElement();
-    el.style.left = Math.min(x1, x2) + 'px';
-    el.style.top = Math.min(y1, y2) + 'px';
-    el.style.width = Math.abs(x2 - x1) + 'px';
-    el.style.height = Math.abs(y2 - y1) + 'px';
+    this.marqueeVisible = true;
+    window.dispatchEvent(new CustomEvent('setMarquee', { detail: { x1, y1, x2, y2 } }));
   }
 
   hideMarquee() {
-    if (this.marqueeElement) this.marqueeElement.style.display = 'none';
+    if (this.marqueeVisible != true) return;
+    this.marqueeVisible = false;
+    window.dispatchEvent(new CustomEvent('setMarquee', { detail: null }));
   }
 
   // ----- Transform stage: translucent control block + proportional remap -----
@@ -1358,8 +1449,8 @@ class LevelEditor {
   }
 
   updateRender() {
-    // Only force render level editor if app is paused
-    if (app.state == 'level-editor' && app.play == false) {
+    // Only force render level editor while editing (a popup holding a playtest needs no renders)
+    if (this.isEditorPaused()) {
       // Manually update matrices for edited objects (scene.matrixWorldAutoUpdate is off)
       if (app.selectedObject) app.selectedObject.updateMatrixWorld();
       this.controlsTransform.getHelper().updateMatrixWorld();
@@ -1370,21 +1461,11 @@ class LevelEditor {
     this.renderGrid();
   }
 
-  // ----- Visual grid (level editor only): a 2D canvas overlay drawn at app.BOX_SIZE spacing on the current Z plane -----
+  // ----- Visual grid (level editor only): drawn at app.BOX_SIZE spacing on the current Z plane, into LevelEditorOverlay.vue's canvas -----
 
-  ensureGridCanvas() {
-    if (this.gridCanvas) return this.gridCanvas;
-    var canvas = document.createElement('canvas');
-    canvas.className = 'level-editor-grid';
-    canvas.style.position = 'fixed';
-    canvas.style.top = '0';
-    canvas.style.left = '0';
-    canvas.style.pointerEvents = 'none';
-    canvas.style.zIndex = '0';
-    document.body.appendChild(canvas);
+  setGridCanvas(canvas) {
     this.gridCanvas = canvas;
     this.gridContext = canvas.getContext('2d');
-    return canvas;
   }
 
   // Unprojects a screen point (pixels) onto the world plane z = planeZ
@@ -1399,9 +1480,10 @@ class LevelEditor {
   }
 
   renderGrid() {
-    var settings = app.storage.getSettings();
+    var settings = app.storage.readSettings();
     var visible = settings.levelEditor.visualGrid === true && (app.state == 'level-editor' || app.state == 'level-manager') && app.play == false;
-    var canvas = this.ensureGridCanvas();
+    var canvas = this.gridCanvas;
+    if (canvas == null) return;
     canvas.style.display = visible ? 'block' : 'none';
     if (visible == false) return;
 
@@ -1485,7 +1567,7 @@ class LevelEditor {
         // Select a new object on start click
         if (target && this.forceBuildEnabled == false) {
           // Copy selected object color to target color
-          if (e.shiftKey === true) {
+          if (keybinds.isHeld('editorShiftModifier', this.keys)) {
             // During a group transform, copy the clicked block's color onto every selected block (never the control block).
             if (this.isMultiselectTransform()) {
               var action = this.exclusiveAction;
@@ -1601,7 +1683,7 @@ class LevelEditor {
       return;
     }
 
-    const isPlayerSelected = app.selectedObject.getClass() == 'player';
+    const isPlayerSelected = app.selectedObject?.getClass() == 'player';
     if (app.selectedObject && !isPlayerSelected) {
       // Update object select state before duplication
       app.selectedObject.select(false);
@@ -1647,30 +1729,22 @@ class LevelEditor {
     }
   }
 
-  // "B" chord key: arms indefinitely; a second B flips XZ, otherwise the chord lapses (see keydown).
-  handleChordB() {
-    if (this.chordPending === 'B') {
-      this.chordPending = null;
-      window.dispatchEvent(new CustomEvent('flipChordCleared'));
-      this.flipSelection('xz');
-    }
-    else {
-      this.chordPending = 'B';
-      window.dispatchEvent(new CustomEvent('flipChordArmed'));
-    }
+  // "Start Flip" arms the flip chord indefinitely; the next key picks the plane or lapses it (see keydown).
+  armFlipChord() {
+    this.chordPending = 'flip';
+    window.dispatchEvent(new CustomEvent('flipChordArmed'));
   }
 
-  // "N": completes a pending "B,N" chord (flip YZ); alone, toggles force-build mode.
-  handleChordN() {
-    if (this.chordPending === 'B') {
-      this.chordPending = null;
-      window.dispatchEvent(new CustomEvent('flipChordCleared'));
-      this.flipSelection('yz');
-    }
-    else {
-      this.forceBuildEnabled = !this.forceBuildEnabled;
-      window.dispatchEvent(new CustomEvent(this.forceBuildEnabled ? 'forceBuildEnabled' : 'forceBuildDisabled'));
-    }
+  clearFlipChord() {
+    if (this.chordPending === null) return;
+    this.chordPending = null;
+    window.dispatchEvent(new CustomEvent('flipChordCleared'));
+  }
+
+  // "N" alone: toggles force-build mode.
+  toggleForceBuild() {
+    this.forceBuildEnabled = !this.forceBuildEnabled;
+    window.dispatchEvent(new CustomEvent(this.forceBuildEnabled ? 'forceBuildEnabled' : 'forceBuildDisabled'));
   }
 
   // "/" arms cut-out mode; requires a block already selected as the cut target.
@@ -1735,10 +1809,9 @@ class LevelEditor {
 
     var aHalfX = target.scale.x / 2, aHalfY = target.scale.y / 2;
 
-    // C must be strictly smaller than A on both axes, and must overlap A
-    var smallerThanA = (cMaxX - cMinX) < target.scale.x && (cMaxY - cMinY) < target.scale.y;
+    // C must overlap A (it may stick out past A's edges, e.g. a long thin strip)
     var overlapsA = cMinX < aHalfX && cMaxX > -aHalfX && cMinY < aHalfY && cMaxY > -aHalfY;
-    if (smallerThanA == false || overlapsA == false) {
+    if (overlapsA == false) {
       this.showCutOutError();
       return;
     }
@@ -1748,6 +1821,14 @@ class LevelEditor {
     var clampedMaxX = Math.min(cMaxX, aHalfX);
     var clampedMinY = Math.max(cMinY, -aHalfY);
     var clampedMaxY = Math.min(cMaxY, aHalfY);
+
+    // Clipped C covering all of A would leave nothing behind
+    var coversX = clampedMinX <= -aHalfX + EPS && clampedMaxX >= aHalfX - EPS;
+    var coversY = clampedMinY <= -aHalfY + EPS && clampedMaxY >= aHalfY - EPS;
+    if (coversX && coversY) {
+      this.showCutOutError();
+      return;
+    }
 
     // One rect per edge of A that clipped-C doesn't reach (rects can overlap at corners - intentional)
     var localRects = [];
@@ -1893,7 +1974,7 @@ class LevelEditor {
 
     blocks.forEach(obj => obj.visible = false);
     this.setOrbitInteractionEnabled(false);
-    this.showChainSettleOverlay();
+    window.dispatchEvent(new CustomEvent('chainSettleStarted')); // Loading overlay, see LevelEditorOverlay.vue
 
     // Chain-linked pairs are exactly (within 1e-6) coincident at their shared points by design (see
     // linkBlockPair) - nudge each dynamic block's body a hair off that shared point, in a distinct direction
@@ -1944,7 +2025,7 @@ class LevelEditor {
       delete obj._chainOriginalCollisionGroup;
     });
 
-    this.hideChainSettleOverlay();
+    window.dispatchEvent(new CustomEvent('chainSettleEnded'));
     this.setOrbitInteractionEnabled(true);
     // Every candidate's own origin now holds its final baked position/rotation/scale/static state (above) -
     // resetLevel() cleanly returns the whole level (chain blocks and everything else) to that baseline,
@@ -1952,50 +2033,6 @@ class LevelEditor {
     app.level.resetLevel();
     app.levelHistory.save('Created chain');
     this.cleanupMultiselect();
-  }
-
-  // ----- Chain settle loading overlay (a plain DOM overlay - mirrors ensureMarqueeElement's raw-DOM pattern,
-  // no Vue involved) - translucent, no buttons/interaction, just animated white "Loading..." text. Class
-  // 'popup' piggybacks on the existing isEditorPopupOpen() gate (see canPerformEditorAction/canConfirmAction)
-  // so no other editor action can start while it's showing, on top of the action.confirm/cancel no-ops above. -----
-
-  ensureChainSettleOverlay() {
-    if (this.chainSettleOverlay) return this.chainSettleOverlay;
-    var el = document.createElement('div');
-    el.className = 'popup';
-    el.style.position = 'fixed';
-    el.style.inset = '0';
-    el.style.display = 'none';
-    el.style.alignItems = 'center';
-    el.style.justifyContent = 'center';
-    el.style.background = 'rgba(0, 0, 0, 0.5)';
-    el.style.zIndex = '9999';
-    el.style.pointerEvents = 'none';
-    var text = document.createElement('div');
-    text.style.color = '#ffffff';
-    text.style.fontSize = '1.5em';
-    text.style.fontFamily = 'Comfortaa-Bold'; // match the app's standard UI font (.ui-origin), not appended inside it
-    document.body.appendChild(el);
-    el.appendChild(text);
-    this.chainSettleOverlay = el;
-    this.chainSettleOverlayText = text;
-    return el;
-  }
-
-  showChainSettleOverlay() {
-    var el = this.ensureChainSettleOverlay();
-    el.style.display = 'flex';
-    var dots = 0;
-    this.chainSettleOverlayText.textContent = 'Loading';
-    this.chainSettleOverlayInterval = setInterval(() => {
-      dots = (dots + 1) % 4;
-      this.chainSettleOverlayText.textContent = 'Loading' + '.'.repeat(dots);
-    }, 400);
-  }
-
-  hideChainSettleOverlay() {
-    if (this.chainSettleOverlay) this.chainSettleOverlay.style.display = 'none';
-    if (this.chainSettleOverlayInterval) { clearInterval(this.chainSettleOverlayInterval); this.chainSettleOverlayInterval = null; }
   }
 
   // Checkpoint property panel "Set as start position" button: session-only playtest override, never serialized
@@ -2100,6 +2137,7 @@ class LevelEditor {
     this.detachControls();
     this.clearCustomPivot(); // don't carry a stale pivot/proxy into the next editor session
     app.play = false;
+    this.setPlaytesting(false);
     if (saveLevel == true) this.saveLevel();
     app.level.clearLevel();
     app.levelHistory.clear();
@@ -2140,7 +2178,7 @@ class LevelEditor {
     }
     else {
       // Duplicate before saving
-      if (this.keys['ShiftLeft']) {
+      if (keybinds.isHeld('editorShiftModifier', this.keys)) {
         this.duplicateSelectedObject();
       }
     }
@@ -2169,11 +2207,11 @@ class LevelEditor {
     this.currentZ = value;
   }
 
-  // "[" resets the camera onto the player, unrotated, at the default zoom relative to the current Z-plane
+  // "[" moves the orbit target to z=0 and resets the camera onto it, unrotated, at the default zoom relative to the current Z-plane
   resetCameraZRotation() {
-    var player = app.player.position;
-    this.controlsOrbit.target.set(player.x, player.y, player.z);
-    app.camera.position.set(player.x, player.y, app.camera.position.zDefault + this.currentZ);
+    var target = this.controlsOrbit.target;
+    target.z = 0;
+    app.camera.position.set(target.x, target.y, app.camera.position.zDefault + this.currentZ);
     app.camera.rotation.set(0, 0, 0);
     this.controlsOrbit.update();
     app.camera.updateMatrixWorld();
@@ -2182,7 +2220,7 @@ class LevelEditor {
 
   // Entering a level: camera looks straight at 0,0 at the level's zoom, saved as the orbit reset state
   resetCameraToOrigin() {
-    app.camera.position.zDefault = app.level.zoom || app.storage.getSettings().invalidatingSettings.zoom;
+    app.camera.position.zDefault = app.level.zoom || app.storage.readSettings().invalidatingSettings.zoom;
     app.camera.position.set(0, 0, app.camera.position.zDefault);
     app.camera.rotation.set(0, 0, 0);
     this.controlsOrbit.target.set(0, 0, 0);
@@ -2222,7 +2260,7 @@ class LevelEditor {
     var target = app.selectedObject;
 
     // Update offset for duplication
-    if (this.keys['ShiftLeft']) {
+    if (keybinds.isHeld('editorShiftModifier', this.keys)) {
       this.duplicateOffset.copy(target.position).sub(target.position0);
     }
     else {
@@ -2436,8 +2474,24 @@ class LevelEditor {
     return false;
   }
 
+  // Objects an edit in progress may be moving before it's saved, always drawn and picked even if the culling grid is stale
+  getActiveObjects() {
+    var action = this.exclusiveAction;
+    var objects = [app.selectedObject, this.hoverPreviewObject, this.pivotProxyTarget, this.controlsTransform.object, this.controlsPutty.object];
+    if (action != null) {
+      if (Array.isArray(action.selected)) objects.push(...action.selected);
+      objects.push(action.controlBlock, action.block);
+    }
+    return objects.filter(object => object != null);
+  }
+
+  // Editing, not a playtest held by a popup (a textbox or the finish screen also stop play)
   isEditorPaused() {
-    return app.state == 'level-editor' && app.play == false;
+    return app.state == 'level-editor' && app.play == false && this.isPlaytesting !== true;
+  }
+
+  setPlaytesting(state) {
+    this.isPlaytesting = state;
   }
 
   // Gates starting a new exclusive editor action: paused, no popup, and nothing else holding exclusiveAction.
@@ -2531,11 +2585,16 @@ class LevelEditor {
 
   // Adds or removes an object's physics body from the live Matter world based on z depth (only z==0 collides).
   updateObjectPhysicsState(target) {
+    // Layered 3D physics decides membership for the whole level at once
+    if (app.physicsLayers.isLayered()) {
+      app.physicsLayers.sync(true);
+      return;
+    }
     if (target.position.z == 0) {
       target.body.collisionFilter.mask = -1;
       if (!Composite.get(app.engine.world, target.body.id, 'body')) {
         World.add(app.engine.world, target.body);
-        app.scene.add(target.helper);
+        app.level.helpers.add(target.helper);
         target.helper.updateMatrixWorld();
       }
     }
@@ -2543,7 +2602,7 @@ class LevelEditor {
       target.body.collisionFilter.mask = 0; // Disable physics
       if (Composite.get(app.engine.world, target.body.id, 'body')) {
         World.remove(app.engine.world, target.body);
-        app.scene.remove(target.helper);
+        target.helper.removeFromParent();
       }
     }
   }
@@ -2567,6 +2626,7 @@ class LevelEditor {
       else return;
 
       changed = true;
+      obj.markEdited(); // Origin was written directly, not through a setter
       this.updateObjectPhysicsState(obj);
       obj.updateMatrixWorld();
       window.dispatchEvent(new CustomEvent('objectChange', { detail: obj }));

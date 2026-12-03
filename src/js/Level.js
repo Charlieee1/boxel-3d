@@ -1,8 +1,95 @@
-import { Group } from 'three';
-import { Constraint, World } from 'matter-js';
+import { Group, Matrix4 } from 'three';
+import { Common, Composite, Constraint, World } from 'matter-js';
 import { EntityFactory } from './entities/EntityFactory.js';
-import { levels, themes } from '../js/Data.js';
+import { themes } from '../js/Data.js';
 import { convertLevel } from './LevelCompatibility.js';
+import { sanitizeLevelHtml } from './SafeHtml.js';
+
+// Passes every number a reset can rewrite on a body and its parts to visit(), in a fixed order
+function visitBodyState(body, visit) {
+  visit(body.positionPrev.x); visit(body.positionPrev.y); visit(body.anglePrev);
+  visit(body.velocity.x); visit(body.velocity.y); visit(body.speed);
+  visit(body.angularVelocity); visit(body.angularSpeed); visit(body.circleRadius);
+  for (var i = 0; i < body.parts.length; i++) {
+    var part = body.parts[i];
+    visit(part.position.x); visit(part.position.y); visit(part.angle);
+    visit(part.area); visit(part.mass); visit(part.inverseMass); visit(part.density); visit(part.inertia); visit(part.inverseInertia);
+    visit(part.bounds.min.x); visit(part.bounds.min.y); visit(part.bounds.max.x); visit(part.bounds.max.y);
+    for (var j = 0; j < part.vertices.length; j++) { visit(part.vertices[j].x); visit(part.vertices[j].y); }
+    for (var k = 0; k < part.axes.length; k++) { visit(part.axes[k].x); visit(part.axes[k].y); }
+  }
+}
+
+// Every number a reset can rewrite on a body and its parts, to tell whether a reset changed anything
+function getBodyState(body) {
+  var state = [];
+  visitBodyState(body, value => state.push(value));
+  return state;
+}
+
+const _matrix = new Matrix4();
+
+// Moves a child out of or into a Three parent without its array splices, events included
+function detachChild(parent, child) {
+  child.parent = null;
+  child.dispatchEvent({ type: 'removed' });
+  parent.dispatchEvent({ type: 'childremoved', child: child });
+}
+
+function attachChild(parent, child) {
+  if (child.parent != null) child.removeFromParent();
+  child.parent = parent;
+  child.dispatchEvent({ type: 'added' });
+  parent.dispatchEvent({ type: 'childadded', child: child });
+}
+const hashFloat = new Float64Array(1);
+const hashWords = new Uint32Array(hashFloat.buffer);
+var hashA = 0, hashB = 0;
+
+function hashValue(value) {
+  hashFloat[0] = +value;
+  hashA = Math.imul(Math.imul(hashA ^ hashWords[0], 16777619) ^ hashWords[1], 16777619);
+  hashB = Math.imul(Math.imul(hashB ^ hashWords[1], 2246822519) ^ hashWords[0], 3266489917);
+}
+
+// Hash of everything physics reads from a body (its reset state can be passed in), signed zeros included, to tell whether it's still exactly as built
+function getBodyHash(body, state = null) {
+  hashA = 0x811c9dc5;
+  hashB = 0x9e3779b9;
+  if (state != null) state.forEach(hashValue);
+  else visitBodyState(body, hashValue);
+  var filter = body.collisionFilter;
+  [body.isStatic, body.isSleeping, body.sleepCounter, body.motion, body.friction, body.frictionStatic, body.frictionAir, body.restitution, body.slop, body.timeScale, body.deltaTime, filter.category, filter.mask, filter.group].forEach(hashValue);
+  for (var i = 0; i < body.parts.length; i++) {
+    var part = body.parts[i];
+    hashValue(part.isSensor); hashValue(part.isStatic); hashValue(part.friction); hashValue(part.restitution);
+  }
+  return (hashA >>> 0) * 4294967296 + (hashB >>> 0);
+}
+
+// Writes a getBodyState() array back into the body
+function setBodyState(body, state) {
+  var k = 0;
+  body.positionPrev.x = state[k++]; body.positionPrev.y = state[k++]; body.anglePrev = state[k++];
+  body.velocity.x = state[k++]; body.velocity.y = state[k++]; body.speed = state[k++];
+  body.angularVelocity = state[k++]; body.angularSpeed = state[k++]; body.circleRadius = state[k++];
+  for (var i = 0; i < body.parts.length; i++) {
+    var part = body.parts[i];
+    part.position.x = state[k++]; part.position.y = state[k++]; part.angle = state[k++];
+    part.area = state[k++]; part.mass = state[k++]; part.inverseMass = state[k++]; part.density = state[k++]; part.inertia = state[k++]; part.inverseInertia = state[k++];
+    part.bounds.min.x = state[k++]; part.bounds.min.y = state[k++]; part.bounds.max.x = state[k++]; part.bounds.max.y = state[k++];
+    for (var j = 0; j < part.vertices.length; j++) { part.vertices[j].x = state[k++]; part.vertices[j].y = state[k++]; }
+    for (var m = 0; m < part.axes.length; m++) { part.axes[m].x = state[k++]; part.axes[m].y = state[k++]; }
+  }
+}
+
+function isSameBodyState(a, b) {
+  if (a.length !== b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (!Object.is(a[i], b[i])) return false; // Signed zeros count as different, to stay exact
+  }
+  return true;
+}
 
 class Level extends Group {
   constructor() {
@@ -16,6 +103,60 @@ class Level extends Group {
     this.disableManualCheckpointRespawn = false;
     this.levelUIText = '';
     this.author = ''; // Overrides the level pack's author when set
+    this.physics3d = '2d'; // "3D Physics" mode, see PhysicsLayers
+    this.isLevel = true;
+    this.helpers = new Group(); // Hitbox helpers of z=0 blocks, added to the scene next to the level
+    this.helpers.visible = false;
+    this.dynamicObjects = []; // Children that can move (or have no body), always reset and updated
+    this.dynamicObjectsDirty = true;
+    this.modifiedObjects = new Set(); // Static objects changed during play, the only statics a minimal reset touches
+    this.driftingObjects = new Set(); // Static objects a non-deterministic reset still changes (see resetLevel)
+    this.resetMode = null; // Deterministic setting of the last reset
+    this.needsFullReset = true; // Next reset touches every child (level loaded or edited)
+    this.staticVersion = 0; // Bumped whenever static objects are added, removed, moved or edited
+    this.addEventListener('childadded', e => this.onChildAdded(e.child));
+    this.addEventListener('childremoved', e => this.onChildRemoved(e.child));
+  }
+
+  // Static at its origin, so it only moves if gameplay changes it (and marks it modified)
+  isStaticChild(child) {
+    if (child.body == null) return false;
+    return (child.isStaticOrigin != null ? child.isStaticOrigin : child.body.isStatic) === true;
+  }
+
+  onChildAdded(child) {
+    if (this.isStaticChild(child)) this.invalidateStatics();
+    else if (this.dynamicObjectsDirty == false) this.dynamicObjects.push(child);
+  }
+
+  onChildRemoved(child) {
+    this.modifiedObjects.delete(child);
+    this.driftingObjects.delete(child);
+    if (this.isStaticChild(child)) this.invalidateStatics();
+    else if (this.dynamicObjectsDirty == false) {
+      var index = this.dynamicObjects.indexOf(child);
+      if (index >= 0) this.dynamicObjects.splice(index, 1);
+    }
+  }
+
+  // Static objects changed outside of gameplay (load, editor), so rebuild lists, grids and do a full reset
+  invalidateStatics() {
+    this.staticVersion++;
+    this.dynamicObjectsDirty = true;
+    this.needsFullReset = true;
+  }
+
+  // A static object was changed by gameplay, so the next reset has to restore it
+  markModified(object) {
+    if (this.isResetting !== true && object.parent === this && this.isStaticChild(object)) this.modifiedObjects.add(object);
+  }
+
+  getDynamicObjects() {
+    if (this.dynamicObjectsDirty == true) {
+      this.dynamicObjects = this.children.filter(child => !this.isStaticChild(child));
+      this.dynamicObjectsDirty = false;
+    }
+    return this.dynamicObjects;
   }
 
   addObject(object) {
@@ -23,32 +164,55 @@ class Level extends Group {
     if (object.getClass() == 'player' && object !== app.player) return
 
     // Update body state (-1 == active physics)
-    if (object.position.z == 0) {
+    if (app.physicsLayers.isInWorld(object)) {
       World.add(app.engine.world, object.body); // Add hitbox to world
-      this.parent.add(object.helper);
+      this.helpers.add(object.helper);
     }
-    
+
     // Add to group and compute world matrix once (scene.matrixWorldAutoUpdate is off)
     this.add(object);
     object.updateMatrixWorld();
-    object.helper.visible = app.storage.getSettings().invalidatingSettings.hitboxes === true; // New blocks follow debug mode
+    var hitboxes = app.storage.readSettings().invalidatingSettings.hitboxes === true;
+    object.helper.visible = hitboxes; // New blocks follow debug mode
+    this.helpers.visible = hitboxes;
     object.updateHelper();
   }
 
-  removeObject(object, override = false) {
+  removeObject(object, override = false, deselect = true) {
     // Prevent deleting the player
     if ((app.selectedObject != null && app.selectedObject.getClass() != 'player') || override == true) {
       if (object != undefined) {
         World.remove(app.engine.world, object.body);
-        this.parent.remove(object.helper);
+        if (object.helper) object.helper.removeFromParent();
         this.remove(object);
-        this.deselectLevel();
+        if (object !== app.player) this.disposeObject(object);
+        if (deselect == true) this.deselectLevel();
       }
     }
   }
 
+  // Frees GPU memory the object created itself, model geometry and materials shared between blocks are kept
+  disposeObject(object) {
+    var dispose = function(node) {
+      if (node.geometry) node.geometry.dispose();
+      if (node.material) node.material.dispose();
+    };
+    if (object.shapes) object.shapes.children.forEach(dispose);
+    if (object.helper) object.helper.traverse(dispose);
+    object.traverse(function(node) {
+      if (node.userData.opacityMaterialCloned === true) node.material.dispose(); // Per-block copy made by setOpacity()
+    });
+    dispose(object);
+  }
+
   clearLevel() {
-    var length = this.children.length;
+    this.resetProperties();
+    this.removeAllObjects();
+    this.deselectLevel();
+  }
+
+  // Level properties and session state back to defaults, the part of clearLevel() that isn't objects
+  resetProperties() {
     this.name = this.defaultName;
     this.theme = this.defaultTheme;
     this.defaultBlockColor = null;
@@ -56,6 +220,7 @@ class Level extends Group {
     this.disableManualCheckpointRespawn = false;
     this.levelUIText = '';
     this.author = '';
+    this.physics3d = '2d';
     if (app.levelUIText) app.levelUIText.innerHTML = '';
     app.player.removeRope();
     // Clear the session-only "Set as start position" playtest override - never persisted, cleared on exit/level-switch.
@@ -63,10 +228,33 @@ class Level extends Group {
       app.levelEditor.tempSpawnPosition = null;
       app.levelEditor.tempSpawnRotation = null;
     }
-    for (var i=0; i < length; i++) {
-      var child = this.children[0];
-      this.removeObject(child, true);
-    }
+  }
+
+  // Same as removeObject() on every child, in one pass (removing one at a time shifts whole arrays each time, quadratic on big levels)
+  removeAllObjects() {
+    var children = this.children.slice();
+    var bodies = new Set();
+    children.forEach(child => { if (child.body) bodies.add(child.body); });
+    var world = app.engine.world;
+    world.bodies = world.bodies.filter(body => !bodies.has(body)); // Bodies added by anything else (mods) stay
+    Composite.setModified(world, true, true, false);
+
+    var detach = function(parent, child) {
+      child.parent = null;
+      child.dispatchEvent({ type: 'removed' });
+      parent.dispatchEvent({ type: 'childremoved', child: child });
+    };
+    var helpers = this.helpers.children.slice();
+    this.helpers.children.length = 0;
+    helpers.forEach(helper => detach(this.helpers, helper));
+    this.children.length = 0;
+    children.forEach(child => {
+      detach(this, child);
+      if (child !== app.player) this.disposeObject(child);
+    });
+    this.dynamicObjects = []; // Already marked for rebuilding, but would keep the old ones in memory until then
+    if (app.collision) app.collision.reconcileAfterReset(); // Contacts with removed blocks, pruned now instead of at the next reset
+    if (app.releaseLevelReferences) app.releaseLevelReferences();
   }
 
   // Attempts to link exactly one pair of blocks whose nearest ends coincide (within 1e-6, float-rounding
@@ -153,13 +341,11 @@ class Level extends Group {
   }
 
   removeParticles() {
-    var length = this.children.length;
-    var index = length - 1;
-    while (index >= 0) {
-      var child = this.children[index];
-      if (child.isParticle != null) this.removeObject(child, true);
-      index--;
-    }
+    // Particles are always dynamic, so only the dynamic list needs searching
+    var particles = this.getDynamicObjects().filter(child => child.isParticle != null);
+    particles.forEach(particle => this.removeObject(particle, true, false));
+    var hasSelection = app.selectedObject != null || this.children.some(child => child.selected === true);
+    if (particles.length > 0 && hasSelection) this.deselectLevel(); // Once, and only if something is selected
   }
 
   refreshLevel() {
@@ -215,13 +401,14 @@ class Level extends Group {
     app.selectedObject = null;
     for (var i=0; i < this.children.length; i++) {
       var child = this.children[i];
-      if (child.body != null) {
+      // Untouched blocks already have their original look, so skip them (this runs on many editor clicks)
+      if (child.body != null && (child.selected === true || child.hasTemporaryLook === true)) {
         child.select(false);
       }
     }
   }
 
-  exportToJSON() {
+  exportToJSON(includeObjects = true) {
     var levelJSON = {};
     levelJSON.name = this.name;
     levelJSON.version = app.version;
@@ -232,9 +419,11 @@ class Level extends Group {
       zoom: this.zoom,
       disableManualCheckpointRespawn: this.disableManualCheckpointRespawn,
       levelUIText: this.levelUIText,
-      author: this.author
+      author: this.author,
+      '3dphysics': this.physics3d
     };
     levelJSON.children = [];
+    if (includeObjects == false) return levelJSON; // Level history stores objects on its own
 
     // Loop through group children
     for (var i = 0; i < this.children.length; i++) {
@@ -254,6 +443,13 @@ class Level extends Group {
   }
 
   importFromJSON(levelData) {
+    this.importProperties(levelData);
+    for (var i = 0; i < levelData.children.length; i++) {
+      this.addObject(this.createObjectFromJSON(levelData.children[i]));
+    }
+  }
+
+  importProperties(levelData) {
     var properties = convertLevel(levelData).properties; // Old level formats can reach here from mods and history
     this.name = levelData.name;
     this.theme = properties.theme || this.defaultTheme;
@@ -263,30 +459,131 @@ class Level extends Group {
     this.disableManualCheckpointRespawn = properties.disableManualCheckpointRespawn || false;
     this.levelUIText = properties.levelUIText || '';
     this.author = properties.author || '';
-    if (app.levelUIText) app.levelUIText.innerHTML = this.levelUIText; // Intentional: allows HTML tags
+    this.physics3d = properties['3dphysics'] || '2d';
+    if (app.levelUIText) app.levelUIText.innerHTML = sanitizeLevelHtml(this.levelUIText); // Intentional: allows formatting HTML tags
+  }
 
-    // Loop through JSON level data
-    for (var i = 0; i < levelData.children.length; i++) {
-      var settings = app.storage.getSettings();
-      var objectData = levelData.children[i];
-      var object = this.entityFactory.createObject(objectData.class);
-      if (objectData.class == 'player') {
-        object = app.player;
-        if (settings.invalidatingSettings.deterministic === true) object.restoreConstructedBody();
-      }
-      object.helper.visible = settings.invalidatingSettings.hitboxes;
-      this.setObjectProperties(object, objectData);
-      this.addObject(object);
+  // A level object built from its exported data, not yet added (the player is reused)
+  createObjectFromJSON(objectData) {
+    var settings = app.storage.readSettings();
+    var object = this.entityFactory.createObject(objectData.class);
+    if (objectData.class == 'player') {
+      object = app.player;
+      if (settings.invalidatingSettings.deterministic === true) object.restoreConstructedBody();
     }
+    object.helper.visible = settings.invalidatingSettings.hitboxes;
+    this.setObjectProperties(object, objectData);
+    object.sourceData = objectData; // What it was built from and how, so undo can tell whether a rebuild would give the same object
+    object.sourceHash = getBodyHash(object.body);
+    object.sourceDeterministic = settings.invalidatingSettings.deterministic === true;
+    return object;
+  }
+
+  // Whether a static block is still exactly as createObjectFromJSON() built it, so a rebuild from the same data can keep it
+  isAsBuilt(object) {
+    if (object.sourceData == null || object === app.player || !this.isStaticChild(object)) return false;
+    if (object.visible !== true || object.hasTemporaryLook === true || object.geometryTemplate != null || this.modifiedObjects.has(object)) return false;
+    if (object.sourceDeterministic !== (app.storage.readSettings().invalidatingSettings.deterministic === true)) return false;
+    if (getBodyHash(object.body) === object.sourceHash) return true;
+    if (object.sourceState == null) return false;
+    setBodyState(object.body, object.sourceState); // Only reset drift differs, which a rebuild would undo too
+    return getBodyHash(object.body) === object.sourceHash;
+  }
+
+  // New ids in the order a rebuilt body's parts would get them, since Matter picks a collision's first body by lowest id
+  renewBodyIds(object) {
+    object.body.parts.slice().sort((a, b) => a.id - b.id).forEach(part => part.id = Common.nextId());
+  }
+
+  // Same result as removeAllObjects() then addObject() on each object in order, but objects already in the level stay instead of being rebuilt
+  setObjects(objects) {
+    this.invalidateStatics(); // Before the events below, so they don't patch the moving list out of order
+    this.modifiedObjects.clear(); // Every object counts as freshly added
+    this.driftingObjects.clear();
+    var oldChildren = this.children;
+    this.setPhysicsObjects(objects, oldChildren);
+
+    var detach = detachChild;
+    var attach = attachChild;
+    var objectSet = new Set(objects);
+    var kept = oldChildren.filter(child => child !== app.player && objectSet.has(child));
+    if (kept.length > 0) app.collision.forgetObjects(kept); // Their old contacts belong to the objects they stand in for
+    this.children = objects;
+    oldChildren.forEach(child => {
+      if (objectSet.has(child)) return;
+      detach(this, child);
+      if (child !== app.player) this.disposeObject(child);
+    });
+    var hitboxes = app.storage.readSettings().invalidatingSettings.hitboxes === true;
+    objects.forEach(object => {
+      var isKept = object.parent === this;
+      if (!isKept) attach(this, object);
+      object.updateMatrix();
+      _matrix.multiplyMatrices(this.matrixWorld, object.matrix);
+      var isInPlace = isKept && object !== app.player && _matrix.elements.every((value, i) => Object.is(value, object.matrixWorld.elements[i]));
+      if (!isInPlace) object.updateMatrixWorld(); // A kept block already in place has up-to-date children too
+      object.helper.visible = hitboxes;
+      object.updateHelper();
+    });
+    if (objects.length > 0) this.helpers.visible = hitboxes;
+    this.deselectLevel();
+  }
+
+  // Puts the bodies and hitbox helpers of the objects that collide into the world in level order, after bodies added by anything else (mods)
+  setPhysicsObjects(objects, removed = []) {
+    var layers = app.physicsLayers;
+    layers.computeReach(objects);
+    var levelBodies = new Set();
+    removed.concat(objects).forEach(child => { if (child.body) levelBodies.add(child.body); });
+    var world = app.engine.world;
+    var bodies = world.bodies.filter(body => !levelBodies.has(body));
+    var helpers = [];
+    objects.forEach(object => {
+      if (object.body == null) return;
+      layers.updateObject(object);
+      if (layers.isInWorld(object)) {
+        if (layers.isLayered() && object.body.collisionFilter.mask === 0) object.body.collisionFilter.mask = -1; // Made intangible by the editor's 2D rule
+        bodies.push(object.body);
+        helpers.push(object.helper);
+      }
+    });
+    world.bodies = bodies;
+    Composite.setModified(world, true, true, false);
+
+    var helperSet = new Set(helpers);
+    var oldHelpers = this.helpers.children;
+    this.helpers.children = helpers;
+    oldHelpers.forEach(helper => { if (!helperSet.has(helper)) detachChild(this.helpers, helper); });
+    helpers.forEach(helper => { if (helper.parent !== this.helpers) attachChild(this.helpers, helper); });
+  }
+
+  // Static objects changed since the last reset, then everything that moves (the player last, so its mode event wins)
+  getMinimalResetObjects(isDeterministic) {
+    var statics = new Set(this.modifiedObjects);
+    if (!isDeterministic) this.driftingObjects.forEach(object => statics.add(object)); // Old resets still nudge these, so keep applying them
+    var objects = Array.from(statics);
+    var dynamics = this.getDynamicObjects();
+    for (var i = 0; i < dynamics.length; i++) {
+      if (dynamics[i] !== app.player) objects.push(dynamics[i]);
+    }
+    if (app.player.parent === this) objects.push(app.player);
+    return objects;
   }
 
   resetLevel() {
     // Reset counter read by tools/determinism-test to split recordings into attempts
     window.__detAttempt = (window.__detAttempt == null) ? 0 : window.__detAttempt + 1;
 
-    // Gets called every time the level starts (including checkpoints)
-    for (var i = 0; i < this.children.length; i++) {
-      var child = this.children[i];
+    // Gets called every time the level starts (including checkpoints), only moving and changed objects need it once the level has been fully reset
+    var isDeterministic = app.storage.readSettings().invalidatingSettings.deterministic === true;
+    if (this.resetMode !== isDeterministic) this.needsFullReset = true; // Drift tracking only holds for the mode it was measured in
+    var isFullReset = this.needsFullReset;
+    var resetObjects = isFullReset ? this.children.slice() : this.getMinimalResetObjects(isDeterministic);
+    if (isFullReset) this.driftingObjects.clear();
+    this.isResetting = true; // Restoring origins isn't a gameplay change
+    for (var i = 0; i < resetObjects.length; i++) {
+      var child = resetObjects[i];
+      var before = (!isDeterministic && this.isStaticChild(child)) ? getBodyState(child.body) : null;
       // A throw from any one child (ex: a bad resyncBodyGeometry() case) must not abort the loop -
       // every later child would silently stay un-reset (wrong position, stale velocity, etc), which is
       // far worse and harder to diagnose than one object being skipped. Log which one failed so it's
@@ -296,10 +593,23 @@ class Level extends Group {
         child.updateMatrixWorld();
         // Not every child has a helper (ex: Rope)
         if (child.updateHelper) child.updateHelper();
+
+        // Non-deterministic resets re-scale static bodies, which nudges some for a while: keep resetting those until a reset changes nothing
+        if (before != null) {
+          if (isSameBodyState(before, getBodyState(child.body))) this.driftingObjects.delete(child);
+          else {
+            this.driftingObjects.add(child);
+            if (child.sourceState == null && child.sourceHash === getBodyHash(child.body, before)) child.sourceState = before; // The as-built body, for undo to restore
+          }
+        }
       } catch (e) {
         console.error('resetLevel(): failed to reset child', child.getClass ? child.getClass() : child, e);
       }
     }
+    this.isResetting = false;
+    this.modifiedObjects.clear(); // Everything is back at its origin
+    this.needsFullReset = false;
+    this.resetMode = isDeterministic;
 
     // Every body is now at its final post-reset position - prune any activeSensorPairs entries that
     // no longer correspond to genuine contact (see Collision.reconcileAfterReset for why this is
@@ -323,12 +633,12 @@ class Level extends Group {
     // position/velocity via resetToOrigin(), but never touches positionImpulse/constraintImpulse or
     // Matter's pair cache (warm-started contact impulses), so without this, an "R" restart carries
     // that residual solver bias straight over from whatever happened before the restart.
-    if (app.storage.getSettings().invalidatingSettings.deterministic === true) {
+    if (app.storage.readSettings().invalidatingSettings.deterministic === true) {
       app.player.resetDeterministicPhysics();
     }
 
     var jumpReady = app.player.jumpReady; // resetScene() refreshes the jump, which checkpoint respawns don't get
-    app.resetScene();
+    app.resetScene(false); // Rendered once at the end instead, at the real spawn point
     window.dispatchEvent(new CustomEvent('closePopup'));
 
     // Remove checkpoint, or respawn to checkpoint
@@ -345,7 +655,7 @@ class Level extends Group {
       app.player.respawn(true);
     }
 
-    // resetScene() drew a frame at the level start - redraw at the real respawn point so it's never shown
+    // The one render of this reset, at the real respawn point
     app.updateRender({ delta: 0, alpha: 0 });
   }
 
@@ -370,6 +680,7 @@ class Level extends Group {
       app.levelEditor.controlsOrbit.enabled = true;
       app.levelEditor.controlsOrbit.reset();
       app.background.visible = false;
+      app.levelEditor.setPlaytesting(false); // Finish screen's continue goes back to editing
     }
 
     // Dispatch event after exiting level
@@ -398,7 +709,7 @@ class Level extends Group {
     window.dispatchEvent(new CustomEvent('openPopup', {
       detail: {
         class: 'textbox',
-        text: text,
+        text: sanitizeLevelHtml(text),
         inputs: [{ type: 'button', value: 'popup.button.continue', callback: function() {
           app.resumeLevel();
         }}]
@@ -413,6 +724,7 @@ class Level extends Group {
     this.traverse(function(obj) {
       if (obj.helper) obj.helper.visible = visible;
     });
+    this.helpers.visible = visible; // Skips the whole group while hitboxes are off
 
     // Hidden helpers aren't kept in place, so reposition them and redraw now (the loop doesn't render while paused)
     this.updateHelpers();
@@ -428,75 +740,6 @@ class Level extends Group {
   getTheme(name) {
     // Return theme object by name
     return themes[name];
-  }
-
-  getPackTheme(title, target = null) {
-    // Loop through levels json
-    var theme;
-    levels.packs.forEach(function(pack) {
-      pack.levels.forEach(function(level) {
-        // Assign theme using theme pack key
-        if (target != null ? level === target : title == level.title) theme = themes[pack.theme];
-      })
-    });
-    return theme;
-  }
-
-  getDescriptionByTitle(title, target = null) {
-    var description;
-    levels.packs.forEach(function(pack) {
-      pack.levels.forEach(function(level) {
-        // Assign theme using theme pack key
-        if (target != null ? level === target : title == level.title) description = level.description;
-      })
-    });
-    return description;
-  }
-
-  getAuthorByTitle(title, target = null) {
-    var author;
-    levels.packs.forEach(function(pack) {
-      pack.levels.forEach(function(level) {
-        // Assign theme using theme pack key
-        if (target != null ? level === target : title == level.title) author = level.author;
-      })
-    });
-    return author;
-  }
-
-  // Community levels live in the pack titled 'Level Packs' (see Data.js fetchLevelPacks)
-  isCommunityPack(pack) {
-    return pack.title === 'Level Packs';
-  }
-
-  isFromCommunityPack(title, target = null) {
-    var communityPack = levels.packs.find(pack => this.isCommunityPack(pack));
-    if (communityPack == null) return false;
-    if (target != null) return communityPack.levels.includes(target); // Exact level, titles can be duplicated
-    return communityPack.levels.some(level => level.title === title);
-  }
-
-  getLevelIndex(title, target = null) {
-    var count = 0;
-    var index = -1;
-
-    // Loop through packs array
-    levels.packs.forEach(function(pack) {
-      // Loop through each levels array
-      pack.levels.forEach(function(level) {
-        // Set level index and increment count, a target level object is matched exactly (titles can be duplicated)
-        if (target != null ? level === target : title == level.title) {
-          index = count;
-        }
-        count++;
-      });
-    });
-    return index;
-  }
-
-  // Inverse of getLevelIndex(), returns the level entry at a flattened index across all packs
-  getLevelByIndex(index) {
-    return levels.packs.flatMap(pack => pack.levels)[index];
   }
 }
 

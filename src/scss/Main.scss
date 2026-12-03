@@ -1,6 +1,6 @@
-// UI em base, shared with overlays outside .ui-bubble (ex: jump indicator), the UI scale setting overrides it in Main.vue
+// UI em base, shared with overlays outside .ui-bubble (ex: jump indicator), the UI scale setting sets --ui-scale in Main.vue
 :root {
-  --ui-font-size: clamp(16px, 4vh, 32px);
+  --ui-font-size: calc(clamp(16px, 4vh, 32px) * var(--ui-scale, 1));
 }
 
 .ui-bubble {
@@ -371,6 +371,38 @@
                 }
               }
             }
+
+            .actions {
+              display: flex;
+              gap: 0.25em;
+              position: absolute;
+              right: 0;
+              top: 0;
+              transform: translate(calc(1.25em * 0.25), -25%);
+              z-index: 3;
+
+              .action {
+                align-items: center;
+                background-color: #000000;
+                border-radius: 99em;
+                box-shadow: 0em 0.25em 0em rgba(#000000, 0.25);
+                color: #ffffff;
+                cursor: pointer;
+                display: flex;
+                height: 1.25em; // 1/5 of the 6.25em thumbnail
+                justify-content: center;
+                width: 1.25em;
+
+                &.shaking {
+                  animation: shake 0.25s ease-in-out;
+                  animation-fill-mode: forwards;
+                }
+
+                .material-symbols-rounded {
+                  font-size: 0.875em;
+                }
+              }
+            }
           }
 
           .subtitle {
@@ -460,12 +492,23 @@
       }
 
       .credit {
+        justify-content: flex-start; // Long text starts at the left edge instead of overflowing both sides
+        max-width: 50%; // Longer credits scroll instead
         padding: 0.5em 1em;
         position: absolute;
         left: 50%;
         margin-left: auto;
         transform: translateX(-50%);
         white-space: nowrap;
+
+        .credit-text {
+          min-width: 0;
+          overflow: hidden; // Clips the scrolling text; it's moved by script, never scrolled manually
+
+          span {
+            display: inline-block; // Lets the text be translated
+          }
+        }
       }
     }
   }
@@ -496,6 +539,8 @@
 
         .tabs {
           width: 8em;
+
+          .tab label { white-space: nowrap; } // Long names widen their tab leftwards instead of wrapping
         }
 
         .content {
@@ -819,6 +864,35 @@
 
           .wrap {
             flex-wrap: wrap;
+          }
+
+          // Keybinds tab: action label, then its two fixed-width key buttons
+          .keybind-row {
+            gap: 0.5em;
+
+            & + .keybind-row { margin-top: 0.25em; } // Small space between rows
+
+            label {
+              flex-grow: 1;
+              word-break: normal;
+
+              .keybind-warning { font-size: calc(var(--theme-icon-scale, 1) * 1em); } // Smaller than the other settings badges
+            }
+
+            .keybind-button {
+              flex: 0 0 7em;
+              overflow: hidden;
+              text-overflow: ellipsis;
+
+              &.empty { opacity: 0.5; }
+
+              &.waiting {
+                background-color: var(--theme-option-accent-color-2, #FFC24C);
+                color: var(--theme-accent-color, #EB2B6D);
+                opacity: 1;
+                text-shadow: none;
+              }
+            }
           }
         }
 
@@ -1453,8 +1527,8 @@
 
     .text-overlay {
       position: absolute;
-      // Flush against the top bar's bottom edge (2em icon height + 0.25em * 2 .col padding) and the screen's right edge
-      top: calc(1.5em + 0.5em);
+      // Lives inside .row.top, so 100% is flush with the top bar's bottom edge whatever its height
+      top: 100%;
       right: 0;
       padding: 0.35em;
       font-family: 'Comfortaa-Bold';
@@ -2202,6 +2276,53 @@
     }
   }
 
+  // "P" command palette: sits near the top and grows with its list instead of the fixed square size
+  .fancy-popup.command-palette-popup .content {
+    top: 15%;
+    transform: translate(-50%, 0);
+    height: auto !important;
+    max-height: 70vh;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35em;
+    text-align: left;
+
+    .search {
+      font-family: 'Comfortaa-Bold';
+      font-size: 0.6em;
+      padding: 0.5em 0.75em;
+      border: none;
+      outline: none;
+      border-radius: 0.75em;
+      background-color: var(--theme-popup-bg, rgba(#000000, 0.35));
+      color: var(--theme-popup-text-color, #ffffff);
+    }
+
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2em;
+      overflow-y: auto;
+    }
+
+    .list-item, .empty {
+      font-family: 'Comfortaa-Bold';
+      font-size: 0.5em;
+      padding: 0.5em 0.75em;
+      border-radius: 0.75em;
+      color: var(--theme-popup-text-color, #ffffff);
+      text-shadow: 0em 0.125em 0em rgba(#000000, 0.25);
+    }
+
+    .list-item {
+      cursor: pointer;
+
+      &.highlighted { background-color: var(--theme-accent-color, #EB2B6D); }
+    }
+
+    .empty { opacity: 0.6; }
+  }
+
   /* Animation classes */
   .fade-in {
     animation: fade-in 0.25s ease-in-out;
@@ -2325,7 +2446,7 @@
   .svg svg { display: none; }
 }
 
-// Flat Style theme switch: solid old UI blocks, every colour comes from a theme variable (set in App.applyThemeStyles)
+// Flat Style theme switch: solid old UI blocks, every colour comes from a theme variable (set in ThemeStyles.js)
 :root[data-theme-flat-style="true"] .ui-bubble {
   // Uncompleted level thumbnails become solid blocks instead of pictures
   .page .content .carousel .item.uncompleted .thumbnail img {
@@ -2425,7 +2546,7 @@
   }
 }
 
-// Shadows theme switch off: no shadows anywhere, including overlays outside .ui-bubble (editor icon shadows are zeroed in App.applyThemeStyles)
+// Shadows theme switch off: no shadows anywhere, including overlays outside .ui-bubble (editor icon shadows are zeroed in ThemeStyles.js)
 :root[data-theme-shadows="false"] {
   *, *::before, *::after {
     box-shadow: none !important;
