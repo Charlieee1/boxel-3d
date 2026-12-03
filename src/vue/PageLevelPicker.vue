@@ -7,7 +7,7 @@
   import Carousel from './Carousel.vue';
   import MenuBackground from './MenuBackground.vue';
   import PopupLevelSelector from './PopupLevelSelector.vue';
-  import { levels, themes, fetchLevelJSON, getLevelIndex, getLevelPath, isFromCommunityPack } from '../js/Data.js';
+  import { levels, themes, fetchLevelJSON, cacheLevel, uncacheLevel, getLevelIndex, getLevelPath, isFromCommunityPack } from '../js/Data.js';
   import { sanitizeLevelHtml } from '../js/SafeHtml.js';
 
   // Initialize variables
@@ -57,15 +57,14 @@
     if (action.busy) return;
     var path = getLevelPath(item);
     if (cachedLevels.has(path)) {
-      app.storage.removeCachedLevel(path);
+      uncacheLevel(item);
       cachedLevels.delete(path);
     }
     else {
       action.busy = true;
-      var json = await fetchLevelJSON(path);
+      var cached = await cacheLevel(item);
       action.busy = false;
-      if (json == null) return;
-      app.storage.setCachedLevel(path, json);
+      if (!cached) return;
       cachedLevels.add(path);
     }
     action.icon = getDownloadIcon(item);

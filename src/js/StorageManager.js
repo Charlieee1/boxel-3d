@@ -14,6 +14,7 @@ class StorageManager {
     this.levelPrefix = 'level_';
     this.thumbnailPrefix = 'thumbnail_';
     this.cachedLevelsKey = 'cachedLevels'; // Must not contain levelPrefix, getListOfLevels matches it anywhere in a key
+    this.cachedLevelPacksKey = 'cachedLevelPacks'; // Same rule as cachedLevelsKey
     this.thumbnails = new Map(); // In-memory copy so thumbnails can be read synchronously
     this.thumbnailDB = this.openThumbnailDB();
     var loaded = this.migrateLocalThumbnails().then(() => this.loadThumbnails()).catch(err => console.error(err));
@@ -200,6 +201,27 @@ class StorageManager {
     var cached = this.getCachedLevels();
     delete cached[path];
     localStorage.setItem(this.cachedLevelsKey, JSON.stringify(cached));
+  }
+
+  // Level pack files of downloaded levels, by pack URL, so their levels still show offline
+  getCachedLevelPacks() {
+    return JSON.parse(localStorage.getItem(this.cachedLevelPacksKey) || '{}');
+  }
+
+  getCachedLevelPack(url) {
+    return this.getCachedLevelPacks()[url] || null;
+  }
+
+  setCachedLevelPack(url, pack) {
+    var cached = this.getCachedLevelPacks();
+    cached[url] = pack;
+    localStorage.setItem(this.cachedLevelPacksKey, JSON.stringify(cached));
+  }
+
+  removeCachedLevelPack(url) {
+    var cached = this.getCachedLevelPacks();
+    delete cached[url];
+    localStorage.setItem(this.cachedLevelPacksKey, JSON.stringify(cached));
   }
 
   // Mods clipboard text (Settings > Data), kept under its own key for mods to read

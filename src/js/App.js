@@ -638,8 +638,8 @@ class App {
         options.path = getLevelPath(options);
       }
   
-      // Fetch level json data
-      options.json = await fetchLevelJSON(options.path);
+      // Fetch level json data, downloaded levels load from the level cache (works offline)
+      options.json = this.storage.getCachedLevel(options.path) || await fetchLevelJSON(options.path);
     }
 
     // Load level if json exists

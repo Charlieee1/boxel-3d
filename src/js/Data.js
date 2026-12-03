@@ -19,6 +19,8 @@ skins.forEach(skin => {
   skin.tag = skin.title;
 });
 
+const packFiles = new Map(); // Loaded level pack files by URL
+
 function isValidUrl(urlString) {
   try {
     new URL(urlString);
@@ -49,32 +51,37 @@ async function fetchLevelPacks() {
       // Check if URL is valid
       if (isValidUrl(url)) {
         const root = url.substring(0, url.lastIndexOf('/')) + '/';
-        const response = await fetch(`${url}`);
-
-        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-        else {
-          // Assign community levels to response JSON data
-          const data = await response.json();
-          
-          // Add levels to the community pack (only once)
-          const hasPack = levels.packs.some(p => p.title === pack.title);
-          if (hasPack === false) {
-            // Allow publisher to change the pack theme
-            pack.theme = data.theme ?? pack.theme;
-            pack.description = data.description ?? pack.description
-
-            // Add new pack
-            levels.packs.push(pack);
-          }
-
-          // Update level data from data
-          data.levels.forEach(level => {
-            level.path = root + level.path;
-            level.description = level.title;
-            level.overlay = true;
-            pack.levels.push(level);
-          });
+        let data;
+        try {
+          const response = await fetch(`${url}`);
+          if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+          data = await response.json();
         }
+        catch (error) {
+          data = storage.getCachedLevelPack(url); // Pack of downloaded levels, for offline play
+          if (data == null) throw error;
+        }
+        packFiles.set(url, structuredClone(data)); // Unmodified copy, cached when one of its levels is downloaded
+
+        // Add levels to the community pack (only once)
+        const hasPack = levels.packs.some(p => p.title === pack.title);
+        if (hasPack === false) {
+          // Allow publisher to change the pack theme
+          pack.theme = data.theme ?? pack.theme;
+          pack.description = data.description ?? pack.description
+
+          // Add new pack
+          levels.packs.push(pack);
+        }
+
+        // Update level data from data
+        data.levels.forEach(level => {
+          level.path = root + level.path;
+          level.packUrl = url;
+          level.description = level.title;
+          level.overlay = true;
+          pack.levels.push(level);
+        });
       }
     } catch (error) {
       console.error("Error fetching JSON from GitHub:", error);
@@ -102,6 +109,25 @@ async function fetchLevelJSON(path) {
     console.error(error);
     return null;
   }
+}
+
+// Downloads a community level and its pack for offline play, false when the level can't be loaded
+async function cacheLevel(level) {
+  const path = getLevelPath(level);
+  const json = await fetchLevelJSON(path);
+  if (json == null) return false;
+  storage.setCachedLevel(path, json);
+  if (packFiles.has(level.packUrl)) storage.setCachedLevelPack(level.packUrl, packFiles.get(level.packUrl));
+  return true;
+}
+
+// Deletes a downloaded level, and its pack once none of the pack's levels are downloaded
+function uncacheLevel(level) {
+  storage.removeCachedLevel(getLevelPath(level));
+  const cached = storage.getCachedLevels();
+  const communityPack = levels.packs.find(pack => isCommunityPack(pack));
+  const packInUse = communityPack?.levels.some(entry => entry.packUrl === level.packUrl && cached[getLevelPath(entry)] != null);
+  if (!packInUse) storage.removeCachedLevelPack(level.packUrl);
 }
 
 // Pack and entry of a level, `target` matches an exact entry (titles can be duplicated), the last match wins
@@ -155,4 +181,4 @@ function isFromCommunityPack(title, target = null) {
   return communityPack.levels.some(level => level.title === title);
 }
 
-export { levels, mods, skins, themes, getLevelPath, fetchLevelJSON,getPackTheme, getDescriptionByTitle, getAuthorByTitle, getLevelIndex, getLevelByIndex, isCommunityPack, isFromCommunityPack };
+export { levels, mods, skins, themes, getLevelPath, fetchLevelJSON, cacheLevel, uncacheLevel, getPackTheme, getDescriptionByTitle, getAuthorByTitle, getLevelIndex, getLevelByIndex, isCommunityPack, isFromCommunityPack };
