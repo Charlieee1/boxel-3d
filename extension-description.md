@@ -11,6 +11,7 @@ Changelog:
 
 v2.9.4-m1.3.1
 - Fixed level caching
+- Added drag-and-drop to level editor
 
 v2.9.4-m1.3.0
 - Optimized performance

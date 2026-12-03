@@ -11,11 +11,15 @@
   // Add event listener(s)
   function addEventListeners() {
     window.addEventListener('keydown', keydown);
+    window.addEventListener('dragover', dragOver);
+    window.addEventListener('drop', dropLevel);
   }
-  
+
   // Remove event listeners
   function removeEventListeners() {
     window.removeEventListener('keydown', keydown);
+    window.removeEventListener('dragover', dragOver);
+    window.removeEventListener('drop', dropLevel);
   }
 
   function updateLevelItems() {
@@ -34,7 +38,21 @@
   }
 
   function importLevel(e) {
-    var file = e.target.files[0];
+    importLevelFile(e.target.files[0]);
+  }
+
+  // Level files dropped anywhere on the page load the same way as the upload button
+  function dragOver(e) {
+    if (e.dataTransfer.types.includes('Files')) e.preventDefault(); // Allows the drop, text drags keep their default
+  }
+
+  function dropLevel(e) {
+    if (e.dataTransfer.files.length < 1) return;
+    e.preventDefault(); // Stops the browser from opening the file
+    importLevelFile(e.dataTransfer.files[0]);
+  }
+
+  function importLevelFile(file) {
     if (file) {
       var reader = new FileReader();
       reader.onload = function() {
