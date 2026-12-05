@@ -9,6 +9,10 @@ No internet? No problem. Play offline to beat your high scores.
 
 Changelog:
 
+v2.9.4-m1.4.0
+- Added arrow keys controls to level editors
+- Added gravity property to levels
+
 v2.9.4-m1.3.1
 - Fixed level caching
 - Added drag-and-drop to level editor

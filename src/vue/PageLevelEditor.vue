@@ -26,6 +26,7 @@
   const levelUITextValue = ref(app.level.levelUIText || '');
   const authorValue = ref(app.level.author || '');
   const physics3dValue = ref(app.level.physics3d || '2d');
+  const gravityValue = ref(app.level.gravity);
   const resetPropertiesPopupVisible = ref(false);
   const isClosed = ref(true); // Popup animation state
   const isSettingsOpen = ref(false); // Editor/game keys are ignored while settings is open
@@ -725,6 +726,21 @@
     app.levelHistory.save('Cleared 3D physics');
   }
 
+  // Level Properties popup: sets the level's gravity strength multiplier
+  function updateGravity(e) {
+    const value = parseFloat(e.target.value);
+    gravityValue.value = value;
+    app.level.setGravity(value);
+    app.levelHistory.save('Updated gravity', 'level-gravity'); // One undo step per slider drag
+  }
+
+  // Level Properties popup: clears gravity back to the default (1)
+  function clearGravity() {
+    gravityValue.value = 1;
+    app.level.setGravity(1);
+    app.levelHistory.save('Cleared gravity');
+  }
+
   // Reset block properties popup: opens the checkbox list for the selected reset block
   function openResetPropertiesPopup() {
     resetPropertiesPopupVisible.value = true;
@@ -1073,6 +1089,12 @@
             <option value="true 3d" disabled>True 3D</option>
           </select>
           <a class="delete" @click="clearPhysics3d" title="Reset to default"><ThemedIcon src="./svg/trash.svg" /></a>
+        </div>
+        <div class="property-row">
+          <span class="label">Gravity</span>
+          <input type="range" min="-1" max="5" step="0.1" :value="gravityValue" @input="updateGravity($event)">
+          <span class="value">{{ gravityValue }}</span>
+          <a class="delete" @click="clearGravity" title="Reset to default"><ThemedIcon src="./svg/trash.svg" /></a>
         </div>
       </div>
     </FancyPopup>

@@ -104,6 +104,7 @@ class Level extends Group {
     this.levelUIText = '';
     this.author = ''; // Overrides the level pack's author when set
     this.physics3d = '2d'; // "3D Physics" mode, see PhysicsLayers
+    this.gravity = 1; // Gravity strength multiplier, see setGravity
     this.isLevel = true;
     this.helpers = new Group(); // Hitbox helpers of z=0 blocks, added to the scene next to the level
     this.helpers.visible = false;
@@ -221,6 +222,7 @@ class Level extends Group {
     this.levelUIText = '';
     this.author = '';
     this.physics3d = '2d';
+    this.setGravity(1);
     if (app.levelUIText) app.levelUIText.innerHTML = '';
     app.player.removeRope();
     // Clear the session-only "Set as start position" playtest override - never persisted, cleared on exit/level-switch.
@@ -420,7 +422,8 @@ class Level extends Group {
       disableManualCheckpointRespawn: this.disableManualCheckpointRespawn,
       levelUIText: this.levelUIText,
       author: this.author,
-      '3dphysics': this.physics3d
+      '3dphysics': this.physics3d,
+      gravity: this.gravity
     };
     levelJSON.children = [];
     if (includeObjects == false) return levelJSON; // Level history stores objects on its own
@@ -460,7 +463,14 @@ class Level extends Group {
     this.levelUIText = properties.levelUIText || '';
     this.author = properties.author || '';
     this.physics3d = properties['3dphysics'] || '2d';
+    this.setGravity(typeof properties.gravity === 'number' ? properties.gravity : 1); // 0 is a valid strength
     if (app.levelUIText) app.levelUIText.innerHTML = sanitizeLevelHtml(this.levelUIText); // Intentional: allows formatting HTML tags
+  }
+
+  // Scales gravity's strength, direction (gravity blocks) stays in gravity.x/y so jumps and controls are unaffected
+  setGravity(value) {
+    this.gravity = value;
+    app.engine.world.gravity.scale = 0.001 * value; // Matter's default scale
   }
 
   // A level object built from its exported data, not yet added (the player is reused)
