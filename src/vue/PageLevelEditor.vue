@@ -61,6 +61,10 @@
       setTransformMode({ detail: 'rotate' });
     },
     editorPuttyTool: () => setTransformMode({ detail: 'putty' }),
+    editorNudgeLeft: () => app.levelEditor.nudgeSelection(-1, 0),
+    editorNudgeRight: () => app.levelEditor.nudgeSelection(1, 0),
+    editorNudgeUp: () => app.levelEditor.nudgeSelection(0, 1),
+    editorNudgeDown: () => app.levelEditor.nudgeSelection(0, -1),
     editorDuplicate: () => duplicateSelectedObject(),
     editorDelete: () => app.levelEditor.deleteSelectedObject(),
     editorMoveToCurrentZ: () => app.levelEditor.resetZAxis(),
@@ -867,6 +871,12 @@
     app.levelEditor.keys[e.code] = false;
     if (keybinds.matchesCode(e, 'editorShiftModifier')) app.levelEditor.controlsPutty.lockRotation = false;
     if (keybinds.matchesCode(e, 'editorDragMove')) app.levelEditor.disableDragMove();
+
+    // Ends a snap 0 arrow key glide
+    if (keybinds.matchesCode(e, 'editorNudgeLeft')) app.levelEditor.releaseNudge(-1, 0);
+    if (keybinds.matchesCode(e, 'editorNudgeRight')) app.levelEditor.releaseNudge(1, 0);
+    if (keybinds.matchesCode(e, 'editorNudgeUp')) app.levelEditor.releaseNudge(0, 1);
+    if (keybinds.matchesCode(e, 'editorNudgeDown')) app.levelEditor.releaseNudge(0, -1);
 
     // Releasing the picker key commits the block-type picker's currently hovered tile.
     if (keybinds.matchesCode(e, 'editorBlockTypePicker') && app.levelEditor.exclusiveAction?.name === 'select-block-type') {

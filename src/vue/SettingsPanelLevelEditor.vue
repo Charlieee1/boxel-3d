@@ -30,6 +30,10 @@
         <label for="visualGrid">{{ i18n.t('settings.general.visual_grid') }}</label>
       </div>
       <div class="option">
+        <input type="checkbox" id="arrowKeysFineControl" data-setting="levelEditor.arrowKeysFineControl" :checked="settings.levelEditor.arrowKeysFineControl == true" @change="$emit('updateSettings', $event)">
+        <label for="arrowKeysFineControl">{{ i18n.t('settings.level_editor.arrow_keys_fine_control') }}</label>
+      </div>
+      <div class="option">
         <label for="thinBuildThickness">{{ i18n.t('settings.level_editor.thin_build_thickness') }}</label>
       </div>
       <div class="option">

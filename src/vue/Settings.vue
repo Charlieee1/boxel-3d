@@ -100,13 +100,13 @@
   function keydown(e) {
     if (isOpen.value == true) {
       if (keybinds.isCapturing()) return; // The keybinds tab is waiting for a key, so it owns this press
-      if (e.target.tagName != 'INPUT' && e.target.tagName != 'TEXTAREA') {
-        if (e.code == 'Escape' || keybinds.matches(e, 'menuBack')) {
-          // Close popup, and stop the key reaching pages/popups underneath (ex: Escape pausing or exiting them)
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          runLastInputCallback(e);
-        }
+      var isTyping = e.target.tagName == 'INPUT' || e.target.tagName == 'TEXTAREA';
+      // Escape types nothing, so it closes even from a focused option; other back keys could be typed text
+      if (e.code == 'Escape' || (isTyping == false && keybinds.matches(e, 'menuBack'))) {
+        // Close popup, and stop the key reaching pages/popups underneath (ex: Escape pausing or exiting them)
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        runLastInputCallback(e);
       }
     }
   }

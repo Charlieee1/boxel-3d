@@ -363,6 +363,7 @@ class StorageManager {
         autosave: 0,
         snap: 8,
         visualGrid: false,
+        arrowKeysFineControl: false, // Arrow key nudges step 1 unit instead of the snap
         thinBuildThickness: 16, // Thin/draw build strip width in world units
         drawBuildDensity: 5 // Draw build lays a strip every this many pointer moves
       },

@@ -23,7 +23,6 @@
 - Fine control block properties
 - New command palette command: set editor snap
 - Set colour on multiselect groups easily
-- Arrow keys move objects by 1 unit
 - Arrow key mode:
   Panning: shift+arrow keys
   Rotation: hold ctrl
@@ -31,7 +30,7 @@
   Translate 2d: arrow keys
   Scale 2d: arrow keys
   Rotate 2d: left/right
-  Rotate+scale 3d: use tab to toggle
+  Translate+rotate+scale 3d: use tab to toggle
   Putty: arrow keys + tab to toggle node select
   Select block: hold a, arrow keys to traverse grid, start at 2,2
 - Multiple multiselections
@@ -44,6 +43,7 @@
 - Allow using any old physics
   - Disable interpolation
   - Control interpolation frames separate from rendered frames
+- Search keybinds
 
 # QOL
 - Lines from teleport blocks to destinations

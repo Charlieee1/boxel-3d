@@ -29,6 +29,10 @@ const CHAIN_SETTLE_TUNING = {
 // pair of bodies sharing the same negative group as never-colliding, regardless of category/mask.
 var chainSettleGroupCounter = 0;
 
+// Snap 0 arrow key glide, runs once per frame at a constant speed
+const FREE_NUDGE_STEP = 1 / 32; // Units per step, glided positions stay on this grid
+const FREE_NUDGE_SPEED = 16; // Units per second
+
 class LevelEditor {
   constructor(camera, domElement) {
     // Set initial variables
@@ -90,6 +94,10 @@ class LevelEditor {
 
     // ",": cycles vertex/end snapping mode ('normal' -> 'vertex' -> 'centre' -> 'normal'), overrides plain grid snap while not 'normal' (see keybinds.md).
     this.snapMode = 'normal';
+
+    // Snap 0 arrow keys: held directions glide the target until released (see holdFreeNudge)
+    this.freeNudge = { held: {}, active: false, target: null, isGroup: false, moved: false, carry: 0 };
+    this.freeNudgeLoop = null; // Its app.interval loop index, added on first use so it never becomes the base loop
 
     // ".": arm/set a custom rotation pivot point, overriding single/group rotation center until cleared.
     this.customPivot = null; // { x, y, z } while set, else null
@@ -182,6 +190,7 @@ class LevelEditor {
   // Releases all tracked key state - guards against a modifier (e.g. Shift) getting stuck "held" after a missed keyup
   clearKeys() {
     for (const code in this.keys) this.keys[code] = false;
+    this.stopFreeNudge(); // Its arrow keyups may be skipped too
   }
 
   pointerDown(e) {
@@ -349,7 +358,7 @@ class LevelEditor {
     this.dragMove.state = 'static';
     var isGroupMove = this.isMultiselectTransform() && app.selectedObject === this.exclusiveAction.controlBlock;
     // Outside multiselect, save one entry per move; inside a group transform it's folded into the transform's entry instead.
-    if (this.dragMove.moved && isGroupMove == false) app.levelHistory.save('Moved object');
+    if (this.dragMove.moved && isGroupMove == false) app.levelHistory.save('Moved object', this.getTranslateHistoryKey(app.selectedObject));
     // Drag-to-move is a translate action - an actual move (single object or group) clears the custom pivot (see keybinds.md "." details).
     if (this.dragMove.moved) this.clearCustomPivot();
     // Keep the control block selected (gizmo stays) if Q moved the group; otherwise clear the transient selection.
@@ -2103,6 +2112,7 @@ class LevelEditor {
     app.level.deselectLevel();
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
     app.level.saveLevelData();
+    app.levelHistory.endMerge(); // A move after saving must be a new entry, or exiting wouldn't see it as unsaved
     // Remember the history point we saved at, so exiting right after doesn't re-prompt "save this level?".
     this.savedHistoryIndex = app.levelHistory.historyIndex;
   }
@@ -2202,6 +2212,105 @@ class LevelEditor {
     }
   }
 
+  // What the arrow keys move with the move gizmo: the multiselect group's control block, or the selection outside other editor actions
+  getNudgeTarget() {
+    if (this.selectedMode !== 'translate' || this.isEditorPaused() == false || this.isEditorPopupOpen()) return null;
+    if (this.isMultiselectTransform()) return this.exclusiveAction.controlBlock;
+    return this.exclusiveAction == null ? app.selectedObject : null;
+  }
+
+  // Arrow keys: steps the nudge target to the next snap line in x/y, or glides it while held at snap 0
+  nudgeSelection(dirX, dirY) {
+    var target = this.getNudgeTarget();
+    if (target == null) return;
+    var isFine = app.storage.readSettings().levelEditor.arrowKeysFineControl == true;
+    if (isFine == false && !app.mouse.snap) return this.holdFreeNudge(dirX, dirY, target); // Snap 0 is free placement
+
+    var step = isFine ? 1 : app.mouse.snap;
+    var nextLine = (value, dir) => dir > 0 ? (Math.floor(value / step + 1e-9) + 1) * step : (Math.ceil(value / step - 1e-9) - 1) * step;
+    var x = dirX != 0 ? nextLine(target.position.x, dirX) : target.position.x;
+    var y = dirY != 0 ? nextLine(target.position.y, dirY) : target.position.y;
+    var isGroup = this.isMultiselectTransform();
+    this.moveNudgeTarget(target, x, y, isGroup);
+    if (isGroup == false) {
+      app.levelHistory.save('Moved object', this.getTranslateHistoryKey(target));
+      window.dispatchEvent(new CustomEvent('setSelectedObject', { detail: target })); // Refreshes the coords display
+    }
+  }
+
+  moveNudgeTarget(target, x, y, isGroup) {
+    if (isGroup) {
+      // Same path as a gizmo drag of the control block; history is saved when the transform is confirmed
+      target.position.x = x;
+      target.position.y = y;
+      target.updateMatrixWorld();
+      target.updateHelper();
+      this.updateGroupTransform();
+    }
+    else {
+      target.setPosition({ x, y, z: target.position.z });
+      target.updateMatrixWorld();
+      target.updateHelper();
+    }
+    this.updateRender();
+  }
+
+  // Snap 0: a held arrow glides the target from keydown to keyup on an app.interval loop, OS key repeats are ignored
+  holdFreeNudge(dirX, dirY, target) {
+    var nudge = this.freeNudge;
+    if (nudge.target != null && nudge.target !== target) this.stopFreeNudge();
+    nudge.target = target;
+    nudge.isGroup = this.isMultiselectTransform();
+    nudge.held[dirX + ',' + dirY] = { x: dirX, y: dirY };
+    if (nudge.active) return;
+    nudge.active = true;
+    if (this.freeNudgeLoop == null) this.freeNudgeLoop = app.interval.add(loop => this.updateFreeNudge(loop)) - 1; // add() returns the new length
+    app.interval.resume(this.freeNudgeLoop);
+    this.stepFreeNudge(1); // A tap still moves one step
+  }
+
+  // Every frame: distance is carried over so only whole steps are moved
+  updateFreeNudge(loop) {
+    var nudge = this.freeNudge;
+    if (this.getNudgeTarget() !== nudge.target) return this.stopFreeNudge(); // Mode, selection or editor state changed mid-hold
+    var delta = Math.min(loop.delta, 100); // A hitch mustn't jump the block far
+    nudge.carry += FREE_NUDGE_SPEED * (delta / 1000) / FREE_NUDGE_STEP;
+    var steps = Math.floor(nudge.carry);
+    nudge.carry -= steps;
+    if (steps > 0) this.stepFreeNudge(steps);
+  }
+
+  stepFreeNudge(steps) {
+    var nudge = this.freeNudge;
+    var dx = 0, dy = 0;
+    Object.values(nudge.held).forEach(dir => { dx += dir.x; dy += dir.y; });
+    if (dx == 0 && dy == 0) return; // Opposite keys cancel out
+    var target = nudge.target;
+    var distance = steps * FREE_NUDGE_STEP;
+    this.moveNudgeTarget(target, target.position.x + dx * distance, target.position.y + dy * distance, nudge.isGroup);
+    nudge.moved = true;
+    window.dispatchEvent(new CustomEvent('objectChange', { detail: target })); // Live coords display, like a gizmo drag
+  }
+
+  // Arrow keyup: drops that direction, the glide ends once none are held
+  releaseNudge(dirX, dirY) {
+    delete this.freeNudge.held[dirX + ',' + dirY];
+    if (Object.keys(this.freeNudge.held).length == 0) this.stopFreeNudge();
+  }
+
+  // Ends the glide; one history entry for the whole hold, group moves save on confirm instead
+  stopFreeNudge() {
+    var nudge = this.freeNudge;
+    if (this.freeNudgeLoop != null) app.interval.pause(this.freeNudgeLoop);
+    if (nudge.moved && nudge.isGroup == false) app.levelHistory.save('Moved object', this.getTranslateHistoryKey(nudge.target));
+    this.freeNudge = { held: {}, active: false, target: null, isGroup: false, moved: false, carry: 0 };
+  }
+
+  // History merge key shared by every way of moving one object, so back-to-back moves of it are one undo step
+  getTranslateHistoryKey(object) {
+    return 'translate:' + object.uuid;
+  }
+
   // Called from the level-editor UI's "current Z" textbox; new blocks spawn here, and "0" resets to here.
   setCurrentZ(value) {
     this.currentZ = value;
@@ -2278,12 +2387,13 @@ class LevelEditor {
     var tempAngle = target.rotation.z;
     target.setRotation(0, false);
     target.setBodyScale(target.scale.x / target.scale0?.x || 1, target.scale.y / target.scale0?.y || 1);
+    target.scale0 = null; // Only a drag (saveSelectedObject) scales the mesh ahead of the body, later calls mustn't rescale it
     target.setRotation(tempAngle, false); // Revert angle
     target.setScale(target.getScale());
 
     // Refresh body rotation
     target.setRotation(target.getRotation());
-    app.levelHistory.save('Object updated');
+    app.levelHistory.save('Object updated', this.selectedMode === 'translate' ? this.getTranslateHistoryKey(target) : null);
   }
 
   attachControls(target) {

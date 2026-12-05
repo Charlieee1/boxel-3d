@@ -200,6 +200,7 @@
       "title": "Language"
     },
     "level_editor": {
+      "arrow_keys_fine_control": "Arrow Keys Fine Control",
       "draw_build_density": "Draw Build Density",
       "thin_build_thickness": "Thin Build Thickness",
       "title": "Level Editor"
