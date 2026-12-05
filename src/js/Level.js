@@ -428,7 +428,7 @@ class Level extends Group {
     // Loop through group children
     for (var i = 0; i < this.children.length; i++) {
       var object = this.children[i];
-      if (object.type == "Mesh") {
+      if (object.type == "Mesh" && object.isParticle == null) { // Death particles aren't part of the level
         var objectData = object.toJSON();
         levelJSON.children.push(objectData);
       }
@@ -697,7 +697,7 @@ class Level extends Group {
     object.setColors(objectData.color || app.level.entityFactory.color);
     object.setOpacity(objectData.opacity != null ? objectData.opacity : 1, true);
     if (objectData.isDeathBlock != null && object.getClass() === 'cube') object.setDeathBlock(objectData.isDeathBlock, true);
-    if (objectData.resetConfig != null && object.getClass() === 'reset') object.setResetConfig(objectData.resetConfig, false);
+    if (objectData.resetConfig != null && object.getClass() === 'reset') object.setResetConfig(objectData.resetConfig, true);
   }
 
   showTip(text) {

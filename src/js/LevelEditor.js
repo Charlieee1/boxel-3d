@@ -2100,8 +2100,8 @@ class LevelEditor {
 
   saveLevel() {
     this.detachControls();
-    app.resetScene();
     app.level.deselectLevel();
+    window.dispatchEvent(new CustomEvent('setSelectedObject'));
     app.level.saveLevelData();
     // Remember the history point we saved at, so exiting right after doesn't re-prompt "save this level?".
     this.savedHistoryIndex = app.levelHistory.historyIndex;

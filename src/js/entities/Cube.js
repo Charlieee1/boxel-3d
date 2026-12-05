@@ -679,30 +679,31 @@ class Cube extends Mesh {
     }
   }
 
+  // Exports the origin (start) values, so a level mid-playtest still saves its start state
   toJSON() {
     var json = {
       class: this.body.class,
       position: {
-        x: this.position.x,
-        y: this.position.y,
-        z: this.position.z,
+        x: this.positionOrigin.x,
+        y: this.positionOrigin.y,
+        z: this.positionOrigin.z,
       },
       rotation: {
-        x: this.rotation.x,
+        x: this.rotation.x, // Only z has an origin, x/y (flips) never change during play
         y: this.rotation.y,
-        z: this.rotation.z,
+        z: this.rotationOrigin,
       },
       scale: {
-        x: this.scale.x,
-        y: this.scale.y,
-        z: this.scale.z,
+        x: this.scaleOrigin.x,
+        y: this.scaleOrigin.y,
+        z: this.scaleOrigin.z,
       },
     };
 
     // Only include non-static data
-    if (this.body.isStatic == false) {
+    if (this.isStaticOrigin === false) {
       json.isStatic = false;
-      json.friction = this.body.friction;
+      json.friction = this.frictionOrigin;
     }
 
     // Include text if object is a tip
@@ -712,10 +713,10 @@ class Cube extends Mesh {
     if (this.color != null) json.color = this.color;
 
     // Include opacity only if not default (1)
-    if (this.opacity != null && this.opacity !== 1) json.opacity = this.opacity;
+    if (this.opacityOrigin != null && this.opacityOrigin !== 1) json.opacity = this.opacityOrigin;
 
     // Include death block flag only if enabled
-    if (this.isDeathBlock === true) json.isDeathBlock = true;
+    if (this.isDeathBlockOrigin === true) json.isDeathBlock = true;
 
     // Return json
     return json;
