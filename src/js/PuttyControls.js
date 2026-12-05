@@ -47,6 +47,7 @@ class PuttyControls extends Controls {
     this.camera = camera;
     this.domElement = domElement;
     this.activePoint = null; // pointA or pointB, whichever is actively being dragged (set in onDragStart, read by LevelEditor's vertex snap)
+    this.keyboardPoint = null; // The endpoint arrow keys move, drawn in the hover colour
 
     // Add reactive properties
     const defineProperty = (name, value) => {
@@ -260,6 +261,27 @@ class PuttyControls extends Controls {
   updateColors(color) {
     // Update color for the entire group
     this.group.traverse(child => this.updateColorByType(child, color));
+    if (this.keyboardPoint) this.updatePointColor(this.keyboardPoint, this.getAxisSettings().colorHover); // The arrow key node stays marked
+  }
+
+  // Marks the endpoint the arrow keys move
+  setKeyboardPoint(point) {
+    this.keyboardPoint = point;
+    this.updateColors(this.getAxisSettings().color);
+  }
+
+  // Moves one endpoint to a world position like a drag would (arrow keys), refreshing the drag-start values lockRatio reads
+  movePoint(point, world) {
+    if (!this.object) return;
+    this.activePoint = point;
+    _vectorScale.copy(this.object.scale);
+    _vectorOffset.subVectors(this.pointB.position, this.pointA.position);
+    _vector.copy(world);
+    point.parent.worldToLocal(_vector);
+    point.position.copy(_vector);
+    this.updateLineFromPoints();
+    this.updateObjectFromPoints();
+    this.dispatchEvent(_changeEvent);
   }
 
   updateColorByType(object, color) {
@@ -359,7 +381,8 @@ class PuttyControls extends Controls {
   }
 
   onHoverOff = event => {
-    this.updateColorByType(event.object, this.getAxisSettings().color);
+    var settings = this.getAxisSettings();
+    this.updateColorByType(event.object, event.object === this.keyboardPoint ? settings.colorHover : settings.color);
 
     // Bubble up event
     this.dispatchEvent(event);

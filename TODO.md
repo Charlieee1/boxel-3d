@@ -23,16 +23,6 @@
 - Fine control block properties
 - New command palette command: set editor snap
 - Set colour on multiselect groups easily
-- Arrow key mode:
-  Panning: shift+arrow keys
-  Rotation: hold ctrl
-  Zoom: hold alt
-  Translate 2d: arrow keys
-  Scale 2d: arrow keys
-  Rotate 2d: left/right
-  Translate+rotate+scale 3d: use tab to toggle
-  Putty: arrow keys + tab to toggle node select
-  Select block: hold a, arrow keys to traverse grid, start at 2,2
 - Multiple multiselections
 
 # Settings
@@ -70,14 +60,19 @@
 - Light blocks and baked lighting
 - Trigger blocks
   - Can affect
-    - Position
-    - Rotation
-    - Scale
-    - Velocity
-    - Angular velocity
-    - Intangibility
-    - Visibility
-    - Level-specific UI
+    - Blocks
+      - Position
+      - Rotation
+      - Scale
+      - Velocity
+      - Angular velocity
+      - Intangibility
+      - Visibility
+      - Static/nonstatic
+      - Colour
+    - Level-specific UI (multiple slots)
+    - Gravity direction+scale
+    - Global trigger block variables
 - True 3d physics
 - 3d gameplay
   - Mouse look

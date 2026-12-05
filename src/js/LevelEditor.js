@@ -1,4 +1,4 @@
-import { Euler, Matrix4, Mesh, MeshBasicMaterial, Object3D, Plane, Raycaster, SphereGeometry, Vector2, Vector3 } from 'three';
+import { Euler, Matrix4, Mesh, MeshBasicMaterial, Object3D, Plane, Quaternion, Raycaster, SphereGeometry, Spherical, Vector2, Vector3 } from 'three';
 import { Body, Composite, Engine, World } from 'matter-js';
 import { PuttyControls } from './PuttyControls';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls';
@@ -33,6 +33,17 @@ var chainSettleGroupCounter = 0;
 const FREE_NUDGE_STEP = 1 / 32; // Units per step, glided positions stay on this grid
 const FREE_NUDGE_SPEED = 16; // Units per second
 
+// Shift/Ctrl/Alt + arrow camera keys, run once per frame while held
+const CAMERA_KEY_PAN_SPEED = 1; // Distances to the orbit target per second, so panning feels the same at any zoom
+const CAMERA_KEY_ORBIT_SPEED = Math.PI / 2; // Radians per second
+const CAMERA_KEY_ZOOM_SPEED = 1; // Distance scales by e per second
+const _cameraOffset = new Vector3();
+const _cameraPan = new Vector3();
+const _cameraPanUp = new Vector3();
+const _cameraUpQuat = new Quaternion();
+const _cameraSpherical = new Spherical();
+const _worldUp = new Vector3(0, 1, 0);
+
 class LevelEditor {
   constructor(camera, domElement) {
     // Set initial variables
@@ -41,6 +52,7 @@ class LevelEditor {
     // Add controls with camera and active canvas
     this.controlsPutty = new PuttyControls(camera, domElement);
     this.controlsPutty.threshold = 0.02; // Default 0.01
+    this.controlsPutty.setKeyboardPoint(this.controlsPutty.pointB); // Matches puttyArrowPoint
     this.controlsTransform = new TransformControls(camera, domElement);
     this.controlsTransform.showZ = true;
     this.controlsTransform.space = 'world';
@@ -84,6 +96,7 @@ class LevelEditor {
     // "H" toggle: hovering an object shows the active tool's gizmo without clicking to select first.
     this.hoverPreviewEnabled = false;
     this.hoverPreviewObject = null; // object currently gizmo-attached via hover only, not a real selection
+    this.lastPointer = null; // Last canvas pointer position { clientX, clientY }, hover preview ignores moves that don't change it
     this.hoverDragActive = false; // true while a drag borrows app.selectedObject from a hover-only attach
     this.hoverDragRestoreTo = null; // app.selectedObject value to restore once that borrowed drag ends
     this.puttyDragging = false; // DragControls exposes no public dragging flag, so track it ourselves
@@ -96,8 +109,17 @@ class LevelEditor {
     this.snapMode = 'normal';
 
     // Snap 0 arrow keys: held directions glide the target until released (see holdFreeNudge)
-    this.freeNudge = { held: {}, active: false, target: null, isGroup: false, moved: false, carry: 0 };
+    this.freeNudge = { held: {}, active: false, edit: null, moved: false, carry: 0 };
     this.freeNudgeLoop = null; // Its app.interval loop index, added on first use so it never becomes the base loop
+
+    // Tab: 3D arrow keys (move/scale/putty use z, rotate uses x/y); Shift+Tab: which putty node the arrows move
+    this.arrowMode3d = false;
+    this.puttyArrowPoint = 'B';
+
+    // Held camera keys by kind, each a map of held directions (see holdCameraKey)
+    this.cameraKeys = { pan: {}, orbit: {}, zoom: {} };
+    this.cameraKeysActive = false;
+    this.cameraKeyLoop = null; // app.interval loop index, added on first use like freeNudgeLoop
 
     // ".": arm/set a custom rotation pivot point, overriding single/group rotation center until cleared.
     this.customPivot = null; // { x, y, z } while set, else null
@@ -145,13 +167,7 @@ class LevelEditor {
       if (this.selectedMode !== 'rotate' && this.controlsTransform.moved) this.clearCustomPivot();
       // During a group transform the attached object is the control block, not a real object - skip body-sync/save.
       if (this.isMultiselectTransform()) { this.endHoverDrag(); return; }
-      // Re-snapshot the pivot proxy so the next rotate drag starts fresh from the object's new transform.
-      if (this.pivotProxyTarget) {
-        var t = this.pivotProxyTarget;
-        this.pivotProxySnapshot = { x: t.position.x, y: t.position.y, z: t.position.z, rx: t.rotation.x, ry: t.rotation.y, rz: t.rotation.z };
-        this.pivotProxy.rotation.set(0, 0, 0);
-        this.pivotProxy.updateMatrixWorld();
-      }
+      this.snapshotPivotProxy();
       this.updateSelectedObject();
       this.endHoverDrag();
     });
@@ -181,6 +197,7 @@ class LevelEditor {
     domElement.addEventListener('wheel', this.boundUpdateRender);
     window.addEventListener('resize', this.boundUpdateRender);
     window.addEventListener('setSelectedObject', this.boundUpdateRender);
+    window.addEventListener('setSelectedObject', () => { if (this.getGizmoObject() == null) this.setArrowMode3d(false); }); // Deselecting everything turns 3D arrow keys off
     window.addEventListener('setSelectedMode', this.boundUpdateRender);
     window.addEventListener('themeSelected', this.boundUpdateRender);
     window.addEventListener('updateScale', this.boundUpdateRender); // Fires on every settings save - lets the visual grid toggle apply immediately
@@ -191,6 +208,7 @@ class LevelEditor {
   clearKeys() {
     for (const code in this.keys) this.keys[code] = false;
     this.stopFreeNudge(); // Its arrow keyups may be skipped too
+    this.stopCameraKeys();
   }
 
   pointerDown(e) {
@@ -755,6 +773,7 @@ class LevelEditor {
     this.hideMarquee();
     app.level.deselectLevel();
     this.detachControls();
+    this.hoverPreviewObject = null; // A hover attach from picking the group ends with it
     app.selectedObject = null;
     this.clearCustomPivot(); // deselecting the group clears any custom pivot (see keybinds.md "." details)
     this.setOrbitLeftEnabled(true);        // restore left-button pan
@@ -768,6 +787,7 @@ class LevelEditor {
 
   multiselectPointerDown(e) {
     if (e.button !== 0) return; // only the left button selects; middle/right pan/rotate
+    if (this.isMouseOverGizmo()) return; // A hover preview gizmo takes the press, no box select or toggle
     var m = this.exclusiveAction.marquee;
     m.active = true;
     m.dragged = false;
@@ -984,6 +1004,7 @@ class LevelEditor {
     action.cancel = () => this.cancelMultiselectTransform();
 
     // Select it so the transform gizmo attaches.
+    this.hoverPreviewObject = null; // The group's gizmo replaces any hover attach
     app.level.deselectLevel();
     app.selectedObject = block;
     block.select(true);
@@ -1444,6 +1465,15 @@ class LevelEditor {
     if (this.pivotMarkerMesh) this.pivotMarkerMesh.visible = false;
   }
 
+  // Re-snapshots the pivot proxy so the next rotate starts fresh from the object's new transform
+  snapshotPivotProxy() {
+    if (this.pivotProxyTarget == null) return;
+    var t = this.pivotProxyTarget;
+    this.pivotProxySnapshot = { x: t.position.x, y: t.position.y, z: t.position.z, rx: t.rotation.x, ry: t.rotation.y, rz: t.rotation.z };
+    this.pivotProxy.rotation.set(0, 0, 0);
+    this.pivotProxy.updateMatrixWorld();
+  }
+
   // Remaps the real rotate target from the invisible pivot proxy's accumulated rotation (reuses the multiselect group-rotation math).
   updatePivotRotation() {
     var proxy = this.pivotProxy;
@@ -1559,7 +1589,11 @@ class LevelEditor {
 
   mouseMove(e) {
     app.mouse.setPosition('move', app.mouse.getPosition(e));
-    this.updateHoverPreview(e);
+    // Hover preview only follows real cursor movement, so a block moved out from under a still cursor stays attached
+    var last = this.lastPointer;
+    if (last != null && last.clientX === e.clientX && last.clientY === e.clientY) return;
+    this.lastPointer = { clientX: e.clientX, clientY: e.clientY };
+    this.updateHoverPreview(this.lastPointer);
   }
 
   mouseUp(e) {
@@ -1662,6 +1696,15 @@ class LevelEditor {
 
   // Deselect the currently selected block, equivalent to clicking on the void.
   deselectCurrentObject() {
+    // Multiselect: a transformed group is kept and deselected like one block, while selecting it just empties the selection
+    if (this.exclusiveAction?.name === 'multiselect' && this.isEditorPaused() && this.isEditorPopupOpen() == false) {
+      if (this.isMultiselectTransform()) this.confirmMultiselectTransform();
+      else if (this.isMultiselectSelectionStage()) {
+        this.setMultiselectSelection([]);
+        this.updateRender();
+      }
+      return;
+    }
     if (this.canPerformEditorAction() == false) return;
     if (app.selectedObject == null) return;
 
@@ -2193,8 +2236,11 @@ class LevelEditor {
       }
     }
 
-    // Copy properties before transforming
-    var target = app.selectedObject;
+    this.snapshotSelectedObject();
+  }
+
+  // Copies properties before transforming, updateSelectedObject() rescales the body from scale0
+  snapshotSelectedObject(target = app.selectedObject) {
     if (target) {
       target.position0 = target.position.clone();
       target.scale0 = target.scale.clone();
@@ -2212,58 +2258,146 @@ class LevelEditor {
     }
   }
 
-  // What the arrow keys move with the move gizmo: the multiselect group's control block, or the selection outside other editor actions
-  getNudgeTarget() {
-    if (this.selectedMode !== 'translate' || this.isEditorPaused() == false || this.isEditorPopupOpen()) return null;
-    if (this.isMultiselectTransform()) return this.exclusiveAction.controlBlock;
-    return this.exclusiveAction == null ? app.selectedObject : null;
+  // What arrow keys edit: the object the active gizmo is attached to (selection, multiselect control block or custom pivot proxy)
+  getArrowTarget() {
+    if (this.isEditorPaused() == false || this.isEditorPopupOpen()) return null;
+    var isHoverWhilePicking = this.isMultiselectSelectionStage() && this.hoverPreviewObject != null; // Hover preview gizmo while picking a group
+    if (this.exclusiveAction != null && this.isMultiselectTransform() == false && isHoverWhilePicking == false) return null;
+    var controls = this.selectedMode === 'putty' ? this.controlsPutty : this.controlsTransform;
+    return controls.object || null;
   }
 
-  // Arrow keys: steps the nudge target to the next snap line in x/y, or glides it while held at snap 0
-  nudgeSelection(dirX, dirY) {
-    var target = this.getNudgeTarget();
-    if (target == null) return;
-    var isFine = app.storage.readSettings().levelEditor.arrowKeysFineControl == true;
-    if (isFine == false && !app.mouse.snap) return this.holdFreeNudge(dirX, dirY, target); // Snap 0 is free placement
-
-    var step = isFine ? 1 : app.mouse.snap;
-    var nextLine = (value, dir) => dir > 0 ? (Math.floor(value / step + 1e-9) + 1) * step : (Math.ceil(value / step - 1e-9) - 1) * step;
-    var x = dirX != 0 ? nextLine(target.position.x, dirX) : target.position.x;
-    var y = dirY != 0 ? nextLine(target.position.y, dirY) : target.position.y;
-    var isGroup = this.isMultiselectTransform();
-    this.moveNudgeTarget(target, x, y, isGroup);
-    if (isGroup == false) {
-      app.levelHistory.save('Moved object', this.getTranslateHistoryKey(target));
-      window.dispatchEvent(new CustomEvent('setSelectedObject', { detail: target })); // Refreshes the coords display
+  // Which property and axis an arrow direction edits in the current gizmo mode and 2D/3D state, null if that arrow does nothing
+  getArrowAxis(dirX, dirY) {
+    var isVertical = dirY != 0;
+    var mode = this.selectedMode;
+    if (mode === 'putty') {
+      if (this.arrowMode3d) return isVertical ? { property: 'putty', axis: 'z' } : null; // 3D: only up/down, along z
+      return { property: 'putty', axis: isVertical ? 'y' : 'x' };
     }
+    if (mode === 'translate' || mode === 'scale') {
+      var property = mode === 'translate' ? 'position' : 'scale';
+      if (this.arrowMode3d) return isVertical ? { property, axis: 'z' } : null; // 3D: only up/down, along z
+      return { property, axis: isVertical ? 'y' : 'x' };
+    }
+    if (mode === 'rotate') {
+      if (this.arrowMode3d) return { property: 'rotation', axis: isVertical ? 'x' : 'y' };
+      return isVertical ? null : { property: 'rotation', axis: 'z' }; // 2D: only left/right, around z
+    }
+    return null;
   }
 
-  moveNudgeTarget(target, x, y, isGroup) {
-    if (isGroup) {
-      // Same path as a gizmo drag of the control block; history is saved when the transform is confirmed
-      target.position.x = x;
-      target.position.y = y;
-      target.updateMatrixWorld();
-      target.updateHelper();
-      this.updateGroupTransform();
+  // Arrow keys: steps the gizmo's target to the next snap line (or angle), or glides it while held at snap 0
+  nudgeSelection(dirX, dirY) {
+    var target = this.getArrowTarget();
+    if (target == null || this.getArrowAxis(dirX, dirY) == null) return;
+    var isFine = app.storage.readSettings().levelEditor.arrowKeysFineControl == true;
+    var isRotate = this.selectedMode === 'rotate';
+    if (isRotate == false && isFine == false && !app.mouse.snap) return this.holdFreeNudge(dirX, dirY, target); // Snap 0 is free placement
+
+    // Rotation matches the gizmo's snap: 15 degrees when snap > 1, otherwise 1 degree
+    var step = isRotate ? ((isFine == false && app.mouse.snap > 1) ? Math.PI / 12 : Math.PI / 180) : (isFine ? 1 : app.mouse.snap);
+    var edit = this.beginArrowEdit(target);
+    if (this.applyArrowStep(target, dirX, dirY, step, true)) this.commitArrowEdit(edit);
+    else if (edit.object) edit.object.scale0 = null; // A stale snapshot would rescale the body on a later commit
+  }
+
+  // Starts an arrow edit like a gizmo mouseDown, the record says what to commit even if the selection changes mid-glide
+  beginArrowEdit(target) {
+    var edit = { target, object: this.getGizmoObject(), mode: this.selectedMode, isGroup: this.isMultiselectTransform() };
+    if (edit.isGroup == false) this.snapshotSelectedObject(edit.object);
+    return edit;
+  }
+
+  // One arrow step on the target: snapToLine steps to the next multiple of amount, otherwise it moves by amount (glide)
+  applyArrowStep(target, dirX, dirY, amount, snapToLine) {
+    var edit = this.getArrowAxis(dirX, dirY);
+    if (edit == null) return false;
+    var dir = dirX + dirY; // One of them is 0
+    if (edit.property === 'rotation' && edit.axis !== 'y') dir = -dir; // Right turns clockwise, up tips the top away
+    var next = value => snapToLine ? (dir > 0 ? (Math.floor(value / amount + 1e-9) + 1) * amount : (Math.ceil(value / amount - 1e-9) - 1) * amount) : value + dir * amount;
+
+    if (edit.property === 'putty') {
+      var putty = this.controlsPutty;
+      var point = this.getPuttyArrowPoint();
+      var other = point === putty.pointA ? putty.pointB : putty.pointA;
+      var world = point.getWorldPosition(new Vector3());
+      world[edit.axis] = next(world[edit.axis]);
+      if (world.distanceTo(other.getWorldPosition(new Vector3())) < 1e-6) return false; // Zero length would collapse the block
+      putty.movePoint(point, world);
     }
     else {
-      target.setPosition({ x, y, z: target.position.z });
-      target.updateMatrixWorld();
-      target.updateHelper();
+      var vector = target[edit.property];
+      var value = next(vector[edit.axis]);
+      if (edit.property === 'scale') {
+        value = Math.max(value, snapToLine ? amount : FREE_NUDGE_STEP); // Never collapse or turn inside out
+        if (dir < 0 && value >= vector[edit.axis]) return false; // Already at the smallest size, shrinking mustn't grow it
+      }
+      vector[edit.axis] = value;
     }
+    this.afterArrowChange(target);
+    return true;
+  }
+
+  // Live updates after an arrow step, like the gizmo's objectChange handler minus vertex snap (it would fight the step)
+  afterArrowChange(target) {
+    target.updateMatrixWorld();
+    if (this.isMultiselectTransform()) this.updateGroupTransform();
+    else if (this.pivotProxyTarget && target === this.pivotProxy) this.updatePivotRotation();
+    if (target.updateHelper) target.updateHelper();
+    var object = this.getGizmoObject();
+    if (object) object.updateHelper(); // Hitbox follows in real time
+    window.dispatchEvent(new CustomEvent('objectChange', { detail: object })); // Live coords display
     this.updateRender();
+  }
+
+  // The real block the gizmo edits: a hover-previewed block, else the selection
+  getGizmoObject() {
+    return this.hoverPreviewObject || app.selectedObject;
+  }
+
+  // Ends an arrow edit like a gizmo mouseUp: syncs the body and saves one merged history entry per object and mode
+  commitArrowEdit(edit) {
+    if (edit.isGroup || edit.object == null) return; // A group transform saves when it's confirmed
+    if (edit.target === this.pivotProxy) this.snapshotPivotProxy();
+    var key = edit.mode === 'translate' ? this.getTranslateHistoryKey(edit.object) : edit.mode + ':' + edit.object.uuid;
+    this.updateSelectedObject(key, edit.object);
+    if (edit.mode === 'putty' && this.controlsPutty.object === edit.object) this.controlsPutty.updateHelper();
+    window.dispatchEvent(new CustomEvent('setSelectedObject', { detail: app.selectedObject })); // Refreshes the coords display
+  }
+
+  getPuttyArrowPoint() {
+    return this.puttyArrowPoint === 'A' ? this.controlsPutty.pointA : this.controlsPutty.pointB;
+  }
+
+  // Tab: toggles 2D/3D arrow keys
+  toggleArrowMode() {
+    this.setArrowMode3d(!this.arrowMode3d);
+  }
+
+  // Shift+Tab in putty: switches which node the arrows move
+  switchPuttyNode() {
+    if (this.selectedMode !== 'putty') return;
+    this.puttyArrowPoint = this.puttyArrowPoint === 'A' ? 'B' : 'A';
+    this.controlsPutty.setKeyboardPoint(this.getPuttyArrowPoint());
+    this.updateRender();
+  }
+
+  setArrowMode3d(is3d) {
+    if (this.arrowMode3d === is3d) return;
+    this.arrowMode3d = is3d;
+    window.dispatchEvent(new CustomEvent('arrowMode3dChanged', { detail: { is3d } }));
   }
 
   // Snap 0: a held arrow glides the target from keydown to keyup on an app.interval loop, OS key repeats are ignored
   holdFreeNudge(dirX, dirY, target) {
     var nudge = this.freeNudge;
-    if (nudge.target != null && nudge.target !== target) this.stopFreeNudge();
-    nudge.target = target;
-    nudge.isGroup = this.isMultiselectTransform();
+    if (nudge.edit != null && nudge.edit.target !== target) this.stopFreeNudge();
+    nudge = this.freeNudge;
     nudge.held[dirX + ',' + dirY] = { x: dirX, y: dirY };
     if (nudge.active) return;
     nudge.active = true;
+    nudge.edit = this.beginArrowEdit(target);
     if (this.freeNudgeLoop == null) this.freeNudgeLoop = app.interval.add(loop => this.updateFreeNudge(loop)) - 1; // add() returns the new length
     app.interval.resume(this.freeNudgeLoop);
     this.stepFreeNudge(1); // A tap still moves one step
@@ -2272,7 +2406,7 @@ class LevelEditor {
   // Every frame: distance is carried over so only whole steps are moved
   updateFreeNudge(loop) {
     var nudge = this.freeNudge;
-    if (this.getNudgeTarget() !== nudge.target) return this.stopFreeNudge(); // Mode, selection or editor state changed mid-hold
+    if (this.getArrowTarget() !== nudge.edit.target || this.selectedMode !== nudge.edit.mode) return this.stopFreeNudge(); // Mode, selection or editor state changed mid-hold
     var delta = Math.min(loop.delta, 100); // A hitch mustn't jump the block far
     nudge.carry += FREE_NUDGE_SPEED * (delta / 1000) / FREE_NUDGE_STEP;
     var steps = Math.floor(nudge.carry);
@@ -2284,12 +2418,10 @@ class LevelEditor {
     var nudge = this.freeNudge;
     var dx = 0, dy = 0;
     Object.values(nudge.held).forEach(dir => { dx += dir.x; dy += dir.y; });
-    if (dx == 0 && dy == 0) return; // Opposite keys cancel out
-    var target = nudge.target;
     var distance = steps * FREE_NUDGE_STEP;
-    this.moveNudgeTarget(target, target.position.x + dx * distance, target.position.y + dy * distance, nudge.isGroup);
-    nudge.moved = true;
-    window.dispatchEvent(new CustomEvent('objectChange', { detail: target })); // Live coords display, like a gizmo drag
+    var target = nudge.edit.target;
+    if (dx != 0 && this.applyArrowStep(target, dx, 0, distance, false)) nudge.moved = true; // Opposite keys cancel out
+    if (dy != 0 && this.applyArrowStep(target, 0, dy, distance, false)) nudge.moved = true;
   }
 
   // Arrow keyup: drops that direction, the glide ends once none are held
@@ -2298,12 +2430,81 @@ class LevelEditor {
     if (Object.keys(this.freeNudge.held).length == 0) this.stopFreeNudge();
   }
 
-  // Ends the glide; one history entry for the whole hold, group moves save on confirm instead
+  // Ends the glide; the whole hold commits as one edit
   stopFreeNudge() {
     var nudge = this.freeNudge;
     if (this.freeNudgeLoop != null) app.interval.pause(this.freeNudgeLoop);
-    if (nudge.moved && nudge.isGroup == false) app.levelHistory.save('Moved object', this.getTranslateHistoryKey(nudge.target));
-    this.freeNudge = { held: {}, active: false, target: null, isGroup: false, moved: false, carry: 0 };
+    this.freeNudge = { held: {}, active: false, edit: null, moved: false, carry: 0 };
+    if (nudge.moved && nudge.edit != null) this.commitArrowEdit(nudge.edit);
+    else if (nudge.edit?.object) nudge.edit.object.scale0 = null; // A stale snapshot would rescale the body on a later commit
+  }
+
+  // Shift/Ctrl/Alt + arrows: camera pan, orbit or zoom, every frame from keydown to keyup
+  holdCameraKey(kind, x, y) {
+    if (this.isEditorPaused() == false || this.isEditorPopupOpen()) return;
+    this.cameraKeys[kind][x + ',' + y] = { x, y };
+    if (this.cameraKeysActive) return;
+    this.cameraKeysActive = true;
+    if (this.cameraKeyLoop == null) this.cameraKeyLoop = app.interval.add(loop => this.updateCameraKeys(loop)) - 1; // add() returns the new length
+    app.interval.resume(this.cameraKeyLoop);
+  }
+
+  releaseCameraKey(kind, x, y) {
+    delete this.cameraKeys[kind][x + ',' + y];
+    var keys = this.cameraKeys;
+    if (Object.keys(keys.pan).length + Object.keys(keys.orbit).length + Object.keys(keys.zoom).length == 0) this.stopCameraKeys();
+  }
+
+  stopCameraKeys() {
+    if (this.cameraKeyLoop != null) app.interval.pause(this.cameraKeyLoop);
+    this.cameraKeysActive = false;
+    this.cameraKeys = { pan: {}, orbit: {}, zoom: {} };
+  }
+
+  updateCameraKeys(loop) {
+    if (this.isEditorPaused() == false || this.isEditorPopupOpen()) return this.stopCameraKeys();
+    var dt = Math.min(loop.delta, 100) / 1000; // A hitch mustn't throw the camera far
+    var sum = held => Object.values(held).reduce((total, dir) => ({ x: total.x + dir.x, y: total.y + dir.y }), { x: 0, y: 0 });
+    var pan = sum(this.cameraKeys.pan), orbit = sum(this.cameraKeys.orbit), zoom = sum(this.cameraKeys.zoom);
+    var camera = app.camera;
+    var target = this.controlsOrbit.target;
+
+    // Pan along the screen, moving the orbit target too so the view direction is kept
+    if (pan.x != 0 || pan.y != 0) {
+      var amount = camera.position.distanceTo(target) * CAMERA_KEY_PAN_SPEED * dt;
+      camera.updateMatrixWorld();
+      _cameraPan.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(pan.x * amount);
+      _cameraPanUp.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(pan.y * amount);
+      _cameraPan.add(_cameraPanUp);
+      camera.position.add(_cameraPan);
+      target.add(_cameraPan);
+    }
+
+    // Orbit around the target in spherical coordinates relative to camera.up, like OrbitControls
+    if (orbit.x != 0 || orbit.y != 0) {
+      _cameraOffset.subVectors(camera.position, target);
+      _cameraUpQuat.setFromUnitVectors(camera.up, _worldUp);
+      _cameraOffset.applyQuaternion(_cameraUpQuat);
+      _cameraSpherical.setFromVector3(_cameraOffset);
+      _cameraSpherical.theta += orbit.x * CAMERA_KEY_ORBIT_SPEED * dt; // The view turns the arrow's way
+      _cameraSpherical.phi -= orbit.y * CAMERA_KEY_ORBIT_SPEED * dt;
+      _cameraSpherical.makeSafe();
+      _cameraOffset.setFromSpherical(_cameraSpherical).applyQuaternion(_cameraUpQuat.invert());
+      camera.position.copy(target).add(_cameraOffset);
+    }
+
+    // Zoom toward the target, clamped like the scroll wheel
+    if (zoom.y != 0) {
+      _cameraOffset.subVectors(camera.position, target);
+      var distance = _cameraOffset.length() * Math.exp(-zoom.y * CAMERA_KEY_ZOOM_SPEED * dt);
+      distance = Math.max(this.controlsOrbit.minDistance, Math.min(this.controlsOrbit.maxDistance, distance));
+      camera.position.copy(target).add(_cameraOffset.setLength(distance));
+    }
+
+    this.controlsOrbit.update();
+    camera.updateMatrixWorld();
+    this.updateHoverPreview({ clientX: app.window.innerWidth / 2, clientY: app.window.innerHeight / 2 }); // Keyboard camera moves treat the cursor as centred
+    this.updateRender();
   }
 
   // History merge key shared by every way of moving one object, so back-to-back moves of it are one undo step
@@ -2316,11 +2517,17 @@ class LevelEditor {
     this.currentZ = value;
   }
 
+  // The orbit's centre projected straight onto the z=0 plane
+  getOrbitCentreOnZ0() {
+    var target = this.controlsOrbit.target;
+    return new Vector3(target.x, target.y, 0);
+  }
+
   // "[" moves the orbit target to z=0 and resets the camera onto it, unrotated, at the default zoom relative to the current Z-plane
   resetCameraZRotation() {
-    var target = this.controlsOrbit.target;
-    target.z = 0;
-    app.camera.position.set(target.x, target.y, app.camera.position.zDefault + this.currentZ);
+    var centre = this.getOrbitCentreOnZ0();
+    this.controlsOrbit.target.copy(centre);
+    app.camera.position.set(centre.x, centre.y, app.camera.position.zDefault + this.currentZ);
     app.camera.rotation.set(0, 0, 0);
     this.controlsOrbit.update();
     app.camera.updateMatrixWorld();
@@ -2365,8 +2572,9 @@ class LevelEditor {
     this.updateRender();
   }
 
-  updateSelectedObject() {
-    var target = app.selectedObject;
+  // Syncs the body to the mesh after an edit and saves history; mergeKey defaults to merging only translate edits
+  updateSelectedObject(mergeKey, target = app.selectedObject) {
+    if (mergeKey === undefined) mergeKey = this.selectedMode === 'translate' ? this.getTranslateHistoryKey(target) : null;
 
     // Update offset for duplication
     if (keybinds.isHeld('editorShiftModifier', this.keys)) {
@@ -2393,7 +2601,7 @@ class LevelEditor {
 
     // Refresh body rotation
     target.setRotation(target.getRotation());
-    app.levelHistory.save('Object updated', this.selectedMode === 'translate' ? this.getTranslateHistoryKey(target) : null);
+    app.levelHistory.save('Object updated', mergeKey);
   }
 
   attachControls(target) {
@@ -2474,6 +2682,7 @@ class LevelEditor {
     this.hoverPreviewEnabled = !this.hoverPreviewEnabled;
     // Never re-attach mid-drag (would yank the gizmo out from under an active drag) - endHoverDrag() finishes this once the drag ends.
     if (this.hoverPreviewEnabled == false && this.isHoverDragBlocked() == false) this.clearHoverPreview();
+    else if (this.hoverPreviewEnabled && this.lastPointer != null) this.updateHoverPreview(this.lastPointer); // Picks up what's under the still cursor
   }
 
   // Whether a drag is already in progress (on either control), so hover shouldn't retarget the gizmo mid-drag.
@@ -2491,7 +2700,9 @@ class LevelEditor {
     if (this.hoverPreviewEnabled == false) return;
     if (this.isEditorPaused() == false) return;
     if (this.isHoverDragBlocked()) return; // don't interrupt an in-progress drag elsewhere
-    if (this.exclusiveAction != null || this.isVanillaClickingSuppressed()) return; // stay out of other editor modes
+    if (this.dragMove.enabled) return;
+    // Stay out of other editor modes, except while picking a multiselect group, where hovering still shows a gizmo
+    if ((this.exclusiveAction != null || this.isVanillaClickingSuppressed()) && this.isMultiselectSelectionStage() == false) return;
 
     var target = app.mouse.clickObject(e);
     var current = this.hoverPreviewObject || app.selectedObject;

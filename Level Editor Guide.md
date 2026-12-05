@@ -12,8 +12,13 @@ Each section is a sequence of steps: **what you press → what you do → what h
 | Left-drag / middle-drag | Pan the camera |
 | Right-drag | Rotate the camera |
 | Mouse wheel | Zoom in/out |
+| **Shift+arrows** (held) | Pan the camera |
+| **Ctrl+arrows** (held) | Rotate the camera |
+| **Alt+↑** / **Alt+↓** (held) | Zoom in/out |
 | **[** | Reset the camera: moves the point it orbits around back to Z = 0 and centres on it (not on the player), unrotated, at the level's zoom |
 | **]** | Popup to type an exact camera X/Y (the view direction is kept) |
+
+The camera keys move the camera smoothly while held and stop as soon as you let go of the arrow or the modifier. On Mac, Ctrl+arrows are taken by the system, so rebind them in **Settings → Keybinds**.
 
 ---
 
@@ -34,6 +39,7 @@ The **Draw** tool (pencil) is active by default.
   - With a block selected, picking a type **changes that block** to the new type.
   - New blocks always use the last type picked.
 - **Hold A** → a 4×4 grid appears → hover a tile to preview it on the selected block → release A to apply it (one undo step). Release without hovering a tile to change nothing.
+  - The arrow keys also move the highlight: the first press highlights row 2, column 2 (Resize), later presses move it and stop at the grid's edges. An empty tile means no change. Releasing A picks the highlighted tile, same as hovering it.
 
 ### Block Types
 
@@ -58,7 +64,7 @@ The **Draw** tool (pencil) is active by default.
 The **Current Z** textbox (top toolbar) is the depth new blocks are placed at.
 - Type a value → Enter → new blocks now spawn at that Z.
 - Select a block → press **0** → that block moves to Current Z.
-- Only blocks at Z = 0 collide with the player. Anything else is decoration.
+- Only blocks at Z = 0 collide with the player. Anything else is decoration (unless the level uses **3D Physics**, section 8).
 
 ---
 
@@ -87,7 +93,24 @@ Select a block → pick a tool → drag the gizmo.
 3. Click anywhere → an orange marker appears there.
 4. Press **R** and rotate → the selection spins around the marker.
 
-The pivot stays for further rotations. It's removed when you deselect, select another block, or finish a move/scale/putty drag.
+The pivot stays for further rotations. It's removed when you deselect, select another block, or finish a move/scale/putty drag with the mouse (arrow keys keep it).
+
+### Arrow keys
+Select a block (or a multiselect group in *Transform*, or hover a block with Hover Preview on) → pick a tool → press **←/→/↑/↓** → the block is edited with that tool, one step per press. Holding the key repeats the step.
+
+| Tool | 2D (default) | 3D (**Tab**) |
+|---|---|---|
+| Move | **←/→** move along X, **↑/↓** along Y | **↑/↓** move along Z (**↑** = towards the default camera). **←/→** do nothing |
+| Scale | **←/→** scale X, **↑/↓** scale Y | **↑/↓** scale Z. **←/→** do nothing |
+| Rotate | **←/→** rotate around Z (**→** = clockwise). **↑/↓** do nothing | **←/→** rotate around Y, **↑/↓** around X |
+| Putty | Moves the selected end point along X/Y | **↑/↓** move it along Z. **←/→** do nothing |
+
+- **Step size:** Move, Scale and Putty step to the next snap line (**Editor Snap**). Rotate steps 15° when the snap is above 1, otherwise 1°. Scale can't shrink below one step.
+- **Snap 0 (free placement):** holding an arrow glides Move/Scale/Putty smoothly (16 units per second, in 1/32-unit steps) from press to release; a tap moves one 1/32 step. Rotate still steps.
+- **Arrow Keys Fine Control** (**Settings → Level Editor**, off by default): arrows step 1 unit (1° for Rotate) instead of following the snap. Mouse snapping is unaffected.
+- **Tab** switches between 2D and 3D for every tool. While 3D is on, the overlay shows *3D Arrow Keys*. It turns off by itself whenever nothing is selected or hover-previewed (saving and pressing **Play** both deselect).
+- **Putty:** the arrows move one end point, drawn in a darker colour. **Shift+Tab** switches to the other end.
+- **Rotate** spins around the custom pivot (above) if one is set.
 
 ---
 
@@ -96,10 +119,14 @@ The pivot stays for further rotations. It's removed when you deselect, select an
 | Key | Result |
 |---|---|
 | **Ctrl+Z** / **Ctrl+Shift+Z** | Undo / redo. Ignored while a mode (multiselect, fast build, etc.) is active. Finish it with **C** or cancel it with **V** first |
-| **Ctrl+S** or save icon | Save. Saving also puts moving blocks back to their start positions |
+| **Ctrl+S** or save icon | Save. The camera and zoom stay where they are, and blocks aren't reset (during a playtest, their start positions are saved) |
 | **Esc** or **E** | Exit the editor (asks to save if you have unsaved changes) |
 | Eye icon | Save Screenshot: downloads a 1280×720 image of the current view |
-| Gear icon | Open Settings |
+| Gear icon | Open Settings. **Esc** always closes it; **E** closes it unless a slider, checkbox or text field has focus |
+
+**Undo steps:**
+- Back-to-back moves of the same block (gizmo drags, **Q** drag-move, arrow presses and glides) undo as one step. Any other edit, moving a different block, or saving starts a new step.
+- Arrow edits with Scale, Rotate or Putty on one block merge the same way, one step per tool.
 
 Autosave can be turned on in **Settings → General → Autosave**.
 
@@ -129,7 +156,9 @@ This is never saved with the level. It's cleared when you leave the level.
 Only one of these can be active at a time. The top-right overlay shows which one. **V** always cancels the active mode.
 
 ### Command Palette (P)
-Fast Build, Thin Build, Chain, Cut Out and Hover Preview have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
+Fast Build, Thin Build, Chain, Cut Out, Hover Preview, Toggle Arrow Keys Fine Control, Toggle Grid and Toggle Debug Mode have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
+
+*Toggle Arrow Keys Fine Control*, *Toggle Grid* and *Toggle Debug Mode* flip the matching setting (**Arrow Keys Fine Control**, **Show Grid**, **Debug Mode**) and save it, same as its Settings checkbox. Debug Mode shows/hides hitboxes straight away, and while it's on, runs don't count as verified.
 1. **P** → a translucent popup opens with a search bar and a list of commands (alphabetical when the search is empty).
 2. Type to filter → the closest matches move to the top. Case doesn't matter, and small typos (e.g. *tihn*) are still found.
 3. **↑ / ↓** → move the highlight. **Enter** (or click) → run the highlighted command. **Esc** or clicking outside → close.
@@ -138,10 +167,13 @@ Fast Build, Thin Build, Chain, Cut Out and Hover Preview have no key of their ow
 
 | Type | Runs |
 |---|---|
+| `afc` | Toggle Arrow Keys Fine Control |
 | `ch` | Chain |
 | `co` | Cut Out |
 | `fd` | Toggle Fast Build: Full |
 | `hp` | Toggle Hover Preview |
+| `tdm` | Toggle Debug Mode |
+| `tgd` | Toggle Grid |
 | `tn` | Toggle Fast Build: Thin |
 
 Besides typing the start of a name, you can type the first letters of its words (`co`, `hp`) or a few of its letters in order (`fd`, `tn`).
@@ -155,6 +187,7 @@ Besides typing the start of a name, you can type the first letters of its words 
    - **T/G**, **S**, **R**: move, scale, rotate the whole group.
    - **S** again while scaling: cycles *Scale (Unlocked)* → *Locked XY* → *Locked XYZ*.
    - Hold **Q** and drag: slides the whole group.
+   - Arrow keys: edit the group with the active tool (section 3).
    - **D**: duplicates the group; the copies become the new selection.
    - **D** during a move-drag: stamps a copy at the current spot and keeps dragging.
    - **K**: toggles intangibility for the group.
@@ -210,7 +243,8 @@ These stay on until pressed (or run) again, and work alongside everything else.
 | Key | Overlay | When on |
 |---|---|---|
 | **N** | *Force Build* | Clicking a block places a new block there instead of selecting it. Shift+click colour copy is unavailable |
-| **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it straight away without selecting |
+| **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it or use the arrow keys straight away without selecting. The gizmo only moves to another block when the cursor moves, when the camera keys move the camera (the centre of the screen counts as the cursor), or when you turn this on (it checks under the cursor right away). A block moved out from under a still cursor stays attached |
+| **Tab** | *3D Arrow Keys* | Arrow keys edit in 3D (section 3). Turns off when nothing is selected |
 | **,** | *Vertex Snap* / *Centre Snap* | Cycles Off → Vertex Snap → Centre Snap → Off. Placed and dragged blocks snap to other blocks' corners (Vertex) or end-centres (Centre) instead of the grid |
 
 **End-centres:** a block that's more than twice as long as it is wide has an end-centre near each end. Other blocks use their middle. Centre Snap is how you line blocks up end to end for Chain.
@@ -230,6 +264,9 @@ Toolbar → **Level Properties** icon → popup. Each change applies immediately
 | Default Block Color | theme colour | Colour of newly placed blocks |
 | Disable Manual Respawn | Off | Blocks the **C** key / checkpoint button while alive. During the death animation **C** still respawns early, and respawn after death still happens automatically |
 | Level UI Text | empty | Text/HTML shown on screen while playing |
+| Author | empty | Shown as *Level by …* in the level selector, replacing the level pack's author. Applies when you leave the box |
+| 3D Physics | 2D Physics | *2D Physics*: only Z = 0 collides. *Multi-layer*: blocks collide with others at the same Z. *Intersecting Multi-layer*: blocks collide when their depths overlap. *True 3D* is listed but not available yet |
+| Gravity | 1 | Gravity strength, slider from -1 to 5 (Gravity blocks still set its direction). Jump force and Control-block movement don't scale with it, so higher gravity means shorter jumps. 0 floats; negative makes the player fall upward, but jumps still push the normal way. One slider drag is one undo step |
 
 ---
 
@@ -279,18 +316,23 @@ Not every block type has every control. The player has no Pin or Color.
 | **X** | Delete selected block / group |
 | **K** | Toggle intangible |
 | **0** | Move selected block to Current Z |
-| **A** (held) | Block-type picker |
+| **A** (held) | Block-type picker (arrows move the highlight) |
+| **←** / **→** / **↑** / **↓** | Edit the selection with the active tool (section 3) |
+| **Tab** | Toggle 2D/3D arrow keys |
+| **Shift+Tab** | Putty: switch which end the arrows move |
 | **B**, **B** / **B**, **N** | Flip vertical / horizontal |
 | **N** | Toggle Force Build |
 | **Shift+N** | Deselect |
 | **,** | Cycle snap: Off → Vertex → Centre |
 | **.** | Place rotation pivot |
 | **M** | Multiselect (press again to cancel) |
-| **P** | Command palette: Chain, Cut Out, Toggle Fast Build: Full, Toggle Hover Preview, Toggle Fast Build: Thin, plus most other press-once keys (section 6) |
+| **P** | Command palette: Chain, Cut Out, Toggle Fast Build: Full, Toggle Hover Preview, Toggle Fast Build: Thin, Toggle Arrow Keys Fine Control, Toggle Grid, Toggle Debug Mode, plus most other press-once keys (section 6) |
 | **C** | Confirm / advance the active mode |
 | **V** | Cancel the active mode (Fast Build: step back first, see section 6) |
 | **[** | Reset camera onto its orbit point at Z = 0 |
 | **]** | Set camera X/Y |
+| **Shift+arrows** / **Ctrl+arrows** (held) | Pan / rotate camera |
+| **Alt+↑** / **Alt+↓** (held) | Zoom camera in / out |
 | **Ctrl+Z** / **Ctrl+Shift+Z** | Undo / redo |
 | **Ctrl+S** | Save |
 | **Esc** / **E** | Exit editor |

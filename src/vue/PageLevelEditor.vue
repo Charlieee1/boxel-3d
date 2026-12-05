@@ -62,10 +62,22 @@
       setTransformMode({ detail: 'rotate' });
     },
     editorPuttyTool: () => setTransformMode({ detail: 'putty' }),
-    editorNudgeLeft: () => app.levelEditor.nudgeSelection(-1, 0),
-    editorNudgeRight: () => app.levelEditor.nudgeSelection(1, 0),
-    editorNudgeUp: () => app.levelEditor.nudgeSelection(0, 1),
-    editorNudgeDown: () => app.levelEditor.nudgeSelection(0, -1),
+    editorNudgeLeft: () => arrowPressed(-1, 0),
+    editorNudgeRight: () => arrowPressed(1, 0),
+    editorNudgeUp: () => arrowPressed(0, 1),
+    editorNudgeDown: () => arrowPressed(0, -1),
+    editorArrowMode: () => app.levelEditor.toggleArrowMode(),
+    editorSwitchPuttyNode: () => app.levelEditor.switchPuttyNode(),
+    editorPanLeft: () => app.levelEditor.holdCameraKey('pan', -1, 0),
+    editorPanRight: () => app.levelEditor.holdCameraKey('pan', 1, 0),
+    editorPanUp: () => app.levelEditor.holdCameraKey('pan', 0, 1),
+    editorPanDown: () => app.levelEditor.holdCameraKey('pan', 0, -1),
+    editorOrbitLeft: () => app.levelEditor.holdCameraKey('orbit', -1, 0),
+    editorOrbitRight: () => app.levelEditor.holdCameraKey('orbit', 1, 0),
+    editorOrbitUp: () => app.levelEditor.holdCameraKey('orbit', 0, 1),
+    editorOrbitDown: () => app.levelEditor.holdCameraKey('orbit', 0, -1),
+    editorZoomIn: () => app.levelEditor.holdCameraKey('zoom', 0, 1),
+    editorZoomOut: () => app.levelEditor.holdCameraKey('zoom', 0, -1),
     editorDuplicate: () => duplicateSelectedObject(),
     editorDelete: () => app.levelEditor.deleteSelectedObject(),
     editorMoveToCurrentZ: () => app.levelEditor.resetZAxis(),
@@ -92,14 +104,35 @@
     editorToggleDrawBuild: () => app.levelEditor.toggleDrawBuild(),
     editorToggleHoverPreview: () => app.levelEditor.toggleHoverPreview(),
     editorCutOut: () => app.levelEditor.enterCutOutMode(),
-    editorChain: () => app.levelEditor.armChainMode()
+    editorChain: () => app.levelEditor.armChainMode(),
+    editorToggleArrowFineControl: () => toggleSetting('levelEditor.arrowKeysFineControl'),
+    editorToggleGrid: () => toggleSetting('levelEditor.visualGrid'),
+    editorToggleDebugMode: () => app.level.showHelpers(toggleSetting('invalidatingSettings.hitboxes')) // Same as the Settings checkbox
   };
+
+  // Flips a boolean setting at a path like 'levelEditor.visualGrid' and applies it, returns the new value
+  function toggleSetting(path) {
+    var settings = app.storage.getSettings();
+    var keys = path.split('.');
+    var key = keys.pop();
+    var group = keys.reduce((object, name) => object[name], settings);
+    group[key] = !group[key];
+    app.updateSettings(settings);
+    return group[key];
+  }
 
   // Plain keydown candidates; flip-chord keys only count while a flip is pending, drag-move/Shift are handled as held keys
   const EDITOR_KEYDOWN_ACTIONS = Object.keys(EDITOR_ACTIONS).filter(id => keybinds.getAction(id).chord !== true);
   const EDITOR_CHORD_ACTIONS = Object.keys(EDITOR_ACTIONS).filter(id => keybinds.getAction(id).chord === true);
   // Repeat-guarded so held-key auto-repeat can't flood history
-  const NO_REPEAT_ACTIONS = ['editorFlipStart', 'editorFlipVertical', 'editorFlipHorizontal', 'editorToggleForceBuild', 'editorDeselect'];
+  const NO_REPEAT_ACTIONS = ['editorFlipStart', 'editorFlipVertical', 'editorFlipHorizontal', 'editorToggleForceBuild', 'editorDeselect', 'editorArrowMode', 'editorSwitchPuttyNode'];
+
+  // Camera key actions released on keyup: [action id, kind, x, y]
+  const CAMERA_KEY_RELEASES = [
+    ['editorPanLeft', 'pan', -1, 0], ['editorPanRight', 'pan', 1, 0], ['editorPanUp', 'pan', 0, 1], ['editorPanDown', 'pan', 0, -1],
+    ['editorOrbitLeft', 'orbit', -1, 0], ['editorOrbitRight', 'orbit', 1, 0], ['editorOrbitUp', 'orbit', 0, 1], ['editorOrbitDown', 'orbit', 0, -1],
+    ['editorZoomIn', 'zoom', 0, 1], ['editorZoomOut', 'zoom', 0, -1]
+  ];
 
   // "P" command palette entries, from the keybind catalog
   const PALETTE_COMMANDS = keybinds.KEYBIND_ACTIONS.filter(action => action.palette).map(action => ({
@@ -241,6 +274,15 @@
     }
   }
 
+  // Shows/hides the persistent "3D Arrow Keys" row (Tab), same independent-of-the-stack mechanism as Force Build
+  let arrowMode3dRowActive = false;
+
+  function onArrowMode3dChanged(e) {
+    if (e.detail.is3d && !arrowMode3dRowActive) addRow('3D Arrow Keys');
+    else if (!e.detail.is3d && arrowMode3dRowActive) removeRowByText('3D Arrow Keys');
+    arrowMode3dRowActive = e.detail.is3d;
+  }
+
   // Shows/hides/refreshes the scale-lock row based on current mode + multiselect transform state
   function updateScaleLockRow() {
     if (scaleLockRowActive) {
@@ -270,6 +312,7 @@
     if (e.detail.name === 'select-block-type') {
       blockTypePickerVisible.value = false;
       hoveredBlockType.value = null;
+      pickerCursor = null;
     }
     if (!EXCLUSIVE_ACTION_LABELS[e.detail.name]) return;
     if (scaleLockRowActive) {
@@ -294,6 +337,29 @@
     hoveredBlockType.value = type;
     if (type != null) app.levelEditor.hoverBlockType(type);
     else app.levelEditor.clearHoveredBlockType();
+  }
+
+  // Arrow keys: move the block picker's cursor while it's open, otherwise edit with the active gizmo
+  function arrowPressed(dirX, dirY) {
+    if (app.levelEditor.exclusiveAction?.name === 'select-block-type') movePickerCursor(dirX, dirY);
+    else app.levelEditor.nudgeSelection(dirX, dirY);
+  }
+
+  // The first press highlights row 2, column 2 (Resize), later presses move from the highlighted tile, clamped to the 4x4 grid
+  let pickerCursor = null; // Grid index the arrows are on, kept for empty tiles which have no type to look up
+
+  function movePickerCursor(dirX, dirY) {
+    var hovered = BLOCK_TYPE_GRID.findIndex(entry => entry != null && entry.type == hoveredBlockType.value);
+    var index = hovered !== -1 ? hovered : pickerCursor; // The mouse may have moved the highlight since
+    if (index == null) index = 5;
+    else {
+      var column = Math.max(0, Math.min(3, index % 4 + dirX));
+      var row = Math.max(0, Math.min(3, Math.floor(index / 4) - dirY)); // Up is the previous row
+      index = row * 4 + column;
+    }
+    pickerCursor = index;
+    var entry = BLOCK_TYPE_GRID[index];
+    hoverBlockType(entry ? entry.type : null); // Empty tiles mean no change
   }
 
   // ESC/overlay-click close: revert the live preview and end the submode without saving history, same as the "V" cancel action.
@@ -376,6 +442,7 @@
     window.addEventListener('forceBuildEnabled', onForceBuildEnabled);
     window.addEventListener('forceBuildDisabled', onForceBuildDisabled);
     window.addEventListener('snapModeChanged', onSnapModeChanged);
+    window.addEventListener('arrowMode3dChanged', onArrowMode3dChanged);
     window.addEventListener('hardExitLevelEditor', hardExit);
   }
 
@@ -402,6 +469,7 @@
     window.removeEventListener('forceBuildEnabled', onForceBuildEnabled);
     window.removeEventListener('forceBuildDisabled', onForceBuildDisabled);
     window.removeEventListener('snapModeChanged', onSnapModeChanged);
+    window.removeEventListener('arrowMode3dChanged', onArrowMode3dChanged);
     window.removeEventListener('hardExitLevelEditor', hardExit);
   }
 
@@ -894,6 +962,10 @@
     if (keybinds.matchesCode(e, 'editorNudgeUp')) app.levelEditor.releaseNudge(0, 1);
     if (keybinds.matchesCode(e, 'editorNudgeDown')) app.levelEditor.releaseNudge(0, -1);
 
+    // Ends held camera keys; letting go of a modifier stops them all, since the arrow alone means something else
+    CAMERA_KEY_RELEASES.forEach(([id, kind, x, y]) => { if (keybinds.matchesCode(e, id)) app.levelEditor.releaseCameraKey(kind, x, y); });
+    if (/^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code)) app.levelEditor.stopCameraKeys();
+
     // Releasing the picker key commits the block-type picker's currently hovered tile.
     if (keybinds.matchesCode(e, 'editorBlockTypePicker') && app.levelEditor.exclusiveAction?.name === 'select-block-type') {
       app.levelEditor.exitSelectBlockTypeMode();
@@ -911,6 +983,7 @@
     addEventListeners();
     lastAutosaveTime = Date.now();
     autosaveInterval = setInterval(checkAutosave, 10000);
+    onArrowMode3dChanged({ detail: { is3d: app.levelEditor.arrowMode3d } }); // Tab's state outlives the page
 
     // Dispatch ready event to listeners
     window.dispatchEvent(new CustomEvent('pageMounted', { detail: 'level-editor' }));

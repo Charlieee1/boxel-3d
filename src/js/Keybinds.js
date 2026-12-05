@@ -30,6 +30,18 @@ export const KEYBIND_ACTIONS = [
   { id: 'editorNudgeRight', section: 'editor', label: 'Right', defaults: ['ArrowRight', null] },
   { id: 'editorNudgeUp', section: 'editor', label: 'Up', defaults: ['ArrowUp', null] },
   { id: 'editorNudgeDown', section: 'editor', label: 'Down', defaults: ['ArrowDown', null] },
+  { id: 'editorArrowMode', section: 'editor', label: 'Toggle 2D/3D Arrow Keys', defaults: ['Tab', null] },
+  { id: 'editorSwitchPuttyNode', section: 'editor', label: 'Switch Putty Node', defaults: ['Shift+Tab', null] },
+  { id: 'editorPanLeft', section: 'editor', label: 'Pan Camera Left', defaults: ['Shift+ArrowLeft', null] },
+  { id: 'editorPanRight', section: 'editor', label: 'Pan Camera Right', defaults: ['Shift+ArrowRight', null] },
+  { id: 'editorPanUp', section: 'editor', label: 'Pan Camera Up', defaults: ['Shift+ArrowUp', null] },
+  { id: 'editorPanDown', section: 'editor', label: 'Pan Camera Down', defaults: ['Shift+ArrowDown', null] },
+  { id: 'editorOrbitLeft', section: 'editor', label: 'Rotate Camera Left', defaults: ['Ctrl+ArrowLeft', null] },
+  { id: 'editorOrbitRight', section: 'editor', label: 'Rotate Camera Right', defaults: ['Ctrl+ArrowRight', null] },
+  { id: 'editorOrbitUp', section: 'editor', label: 'Rotate Camera Up', defaults: ['Ctrl+ArrowUp', null] },
+  { id: 'editorOrbitDown', section: 'editor', label: 'Rotate Camera Down', defaults: ['Ctrl+ArrowDown', null] },
+  { id: 'editorZoomIn', section: 'editor', label: 'Zoom Camera In', defaults: ['Alt+ArrowUp', null] },
+  { id: 'editorZoomOut', section: 'editor', label: 'Zoom Camera Out', defaults: ['Alt+ArrowDown', null] },
   { id: 'editorDuplicate', section: 'editor', label: 'Duplicate', defaults: ['KeyD', null], palette: true },
   { id: 'editorDelete', section: 'editor', label: 'Delete', defaults: ['KeyX', null] },
   { id: 'editorMoveToCurrentZ', section: 'editor', label: 'Move to Current Z', defaults: ['Digit0', null], palette: true },
@@ -55,7 +67,10 @@ export const KEYBIND_ACTIONS = [
   { id: 'editorToggleDrawBuild', section: 'editor', label: 'Toggle Fast Build: Draw', defaults: [null, null], palette: true, shorthand: 'dw' },
   { id: 'editorToggleHoverPreview', section: 'editor', label: 'Toggle Hover Preview', defaults: [null, null], palette: true, shorthand: 'hp' },
   { id: 'editorCutOut', section: 'editor', label: 'Cut Out', defaults: [null, null], palette: true, shorthand: 'co' },
-  { id: 'editorChain', section: 'editor', label: 'Chain', defaults: [null, null], palette: true, shorthand: 'ch' }
+  { id: 'editorChain', section: 'editor', label: 'Chain', defaults: [null, null], palette: true, shorthand: 'ch' },
+  { id: 'editorToggleArrowFineControl', section: 'editor', label: 'Toggle Arrow Keys Fine Control', defaults: [null, null], palette: true, shorthand: 'afc' },
+  { id: 'editorToggleGrid', section: 'editor', label: 'Toggle Grid', defaults: [null, null], palette: true, shorthand: 'tgd' },
+  { id: 'editorToggleDebugMode', section: 'editor', label: 'Toggle Debug Mode', defaults: [null, null], palette: true, shorthand: 'tdm' }
 ];
 
 const ACTIONS_BY_ID = Object.fromEntries(KEYBIND_ACTIONS.map(action => [action.id, action]));
