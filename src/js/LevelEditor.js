@@ -2787,6 +2787,17 @@ class LevelEditor {
     app.levelEditor.selectedObjectType = type;
   }
 
+  // Block Properties popup: sets one axis of an object's position, rotation or scale exactly, then syncs the body and saves
+  setObjectTransform(object, property, axis, value) {
+    this.snapshotSelectedObject(object);
+    object[property][axis] = value;
+    object.updateMatrixWorld();
+    object.updateHelper();
+    this.updateSelectedObject(null, object);
+    if (object === app.selectedObject) this.attachControls(object); // Refreshes a custom pivot proxy's snapshot
+    window.dispatchEvent(new CustomEvent('setSelectedObject', { detail: app.selectedObject }));
+  }
+
   toggleSelectedObjectStaticState() {
     app.selectedObject.toggleStatic();
     app.selectedObject = app.level.refreshObject(app.selectedObject);

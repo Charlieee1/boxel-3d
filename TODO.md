@@ -20,7 +20,6 @@
 - Proper intangible objects
 - Automatically reset (restart) level when making modifications
 - Better platformer friction
-- Fine control block properties
 - Multiple multiselections
 
 # Settings

@@ -1702,6 +1702,17 @@
           width: 1.2em;
         }
       }
+
+      // Friction slider's number, right of the slider
+      .value {
+        font-family: 'Comfortaa-Bold';
+        color: var(--theme-editor-icon-selected-color, #ffffff);
+        flex-shrink: 0;
+        font-size: 0.6em;
+        min-width: 2.5em;
+        margin-left: 0.5em;
+        text-align: center;
+      }
     }
 
     // Topbar textboxes (coordinates, current-z): otherwise unstyled browser-default inputs
@@ -2266,13 +2277,27 @@
     }
   }
 
-  .fancy-popup.level-properties-popup {
+  .fancy-popup.level-properties-popup, .fancy-popup.block-properties-popup {
     .content .title {
       font-size: 1em;
     }
 
     .level-properties .property-row .label {
       font-size: 0.5em;
+    }
+  }
+
+  // Block Properties popup: translucent popup colours, scrolls when a reset block's rows overflow
+  .fancy-popup.block-properties-popup {
+    .content {
+      overflow-y: auto;
+    }
+
+    .level-properties .property-row .xyz {
+      display: flex;
+      gap: 0.35em;
+
+      input { width: 4em; }
     }
   }
 

@@ -27,7 +27,7 @@
   const authorValue = ref(app.level.author || '');
   const physics3dValue = ref(app.level.physics3d || '2d');
   const gravityValue = ref(app.level.gravity);
-  const resetPropertiesPopupVisible = ref(false);
+  const blockPropertiesPopupVisible = ref(false);
   const isClosed = ref(true); // Popup animation state
   const isSettingsOpen = ref(false); // Editor/game keys are ignored while settings is open
   let isPausedBySettings = false; // Settings paused a running playtest, so closing it resumes
@@ -631,6 +631,7 @@
   function setSelectedObject(e) {
     if (e.detail) updateCoordinates(e.detail.position);
     selectedObject.value = e.detail;
+    propertyRevision.value++; // Same object after an edit doesn't retrigger the ref
   }
 
   function toggleSelectedObjectStaticState() {
@@ -651,6 +652,7 @@
   function updateCoordinatesFromEvent(e) {
     const position = e.detail.position;
     updateCoordinates(position);
+    propertyRevision.value++;
   }
 
   function updateCoordinatesFromMouse(e) {
@@ -684,10 +686,13 @@
 
   function updateFriction(e) {
     selectedObject.value.setFriction(e.target.value);
+    frictionPreview.value = null;
+    propertyRevision.value++;
     app.levelHistory.save('Updated object properties');
   }
 
   const propertyRevision = ref(0); // Bumped after property edits, which bypass selectedObject's reactivity
+  const frictionPreview = ref(null); // Friction slider value while dragging, before it's applied
 
   // Blocks a property edit applies to (a multiselect group's children instead of its selection box)
   function getPropertyTargets(property) {
@@ -836,9 +841,40 @@
     app.levelHistory.save('Cleared gravity');
   }
 
-  // Reset block properties popup: opens the checkbox list for the selected reset block
-  function openResetPropertiesPopup() {
-    resetPropertiesPopupVisible.value = true;
+  // Whether the selection is a multiselect group's control block, which edits through the gizmo instead
+  function isGroupSelection() {
+    return app.levelEditor.isMultiselectTransform() && toRaw(selectedObject.value) === app.levelEditor.exclusiveAction.controlBlock;
+  }
+
+  // Block Properties popup: opens the property list for the selected block
+  function openBlockPropertiesPopup() {
+    blockPropertiesPopupVisible.value = true;
+  }
+
+  // Block Properties popup: the selected block's position, rotation (degrees) or scale on one axis
+  function getTransformValue(property, axis) {
+    propertyRevision.value;
+    var value = toRaw(selectedObject.value)[property][axis];
+    if (property === 'rotation') value = value * 180 / Math.PI;
+    return Math.round(value * 10000) / 10000;
+  }
+
+  // Block Properties popup: applies a typed axis value, an invalid number puts the current value back
+  function updateTransform(property, axis, e) {
+    var value = parseFloat(e.target.value);
+    if (!Number.isFinite(value) || (property === 'scale' && value <= 0)) {
+      e.target.value = getTransformValue(property, axis);
+      return;
+    }
+    if (property === 'rotation') value = value * Math.PI / 180;
+    app.levelEditor.setObjectTransform(toRaw(selectedObject.value), property, axis, value);
+  }
+
+  // Block Properties popup: the selected block's friction, rounded for display
+  function getFrictionValue() {
+    propertyRevision.value;
+    var value = frictionPreview.value != null ? frictionPreview.value : toRaw(selectedObject.value).getFriction();
+    return Math.round(value * 100) / 100;
   }
 
   // Reset block properties popup: toggles a single reset flag for the selected reset block
@@ -1118,7 +1154,7 @@
             :class="{ disabled: selectedObject.isStatic() }"
           >
             <a action="friction" title="Friction"><ThemedIcon class="icon-medium" src="./svg/friction.svg" /></a>
-            <div class="slider"><input name="friction" type="range" min="0" max="1" step="0.25" :value="selectedObject.getFriction()" @change="updateFriction($event)"></div>
+            <div class="slider"><input name="friction" type="range" min="-1" max="2" step="0.1" :value="getFrictionValue()" @input="frictionPreview = parseFloat($event.target.value)" @change="updateFriction($event)"><span class="value">{{ getFrictionValue() }}</span></div>
           </div>
           <div v-if="getPropertySource('opacity')" class="item item-medium">
             <a action="opacity" title="Opacity"><ThemedIcon class="icon-medium" src="./svg/opacity.svg" /></a>
@@ -1139,7 +1175,7 @@
             @click="toggleDeathBlock"
             title="Death Block (instant kill on touch)"
           ><ThemedIcon class="icon-medium" src="./svg/skull.svg" /></a>
-          <a v-if="selectedObject.getClass() === 'reset'" class="item" @click="openResetPropertiesPopup" title="Configure what this reset block resets"><ThemedIcon src="./svg/gear.svg" /></a>
+          <a v-if="!isGroupSelection()" class="item" @click="openBlockPropertiesPopup" title="Block Properties"><ThemedIcon src="./svg/gear.svg" /></a>
         </div>
         <div class="properties-separator"></div>
         <div class="operations-section">
@@ -1222,7 +1258,37 @@
         </div>
       </div>
     </FancyPopup>
-    <FancyPopup v-model="resetPropertiesPopupVisible" title="Reset Block Properties" class="reset-properties-popup" v-if="selectedObject">
+    <FancyPopup v-model="blockPropertiesPopupVisible" title="Block Properties" class="block-properties-popup" v-if="selectedObject">
+      <div class="level-properties">
+        <div class="property-row" v-for="property in ['position', 'rotation', 'scale']" :key="property">
+          <span class="label">{{ property === 'rotation' ? 'Rotation (degrees)' : property.charAt(0).toUpperCase() + property.slice(1) }}</span>
+          <div class="xyz">
+            <input v-for="axis in ['x', 'y', 'z']" :key="axis" type="text" :title="axis.toUpperCase()" :value="getTransformValue(property, axis)" v-on:keyup.enter="$event.target.blur()" @change="updateTransform(property, axis, $event)">
+          </div>
+        </div>
+        <div class="property-row" v-if="getPropertySource('color')">
+          <span class="label">Color</span>
+          <input type="color" :value="getPropertySource('color').color" @change="updateColor($event)">
+        </div>
+        <div class="property-row" v-if="isPropertyEnabled(selectedObject.getClass(), 'static')">
+          <span class="label">Static</span>
+          <input type="checkbox" :checked="selectedObject.isStatic()" @change="toggleSelectedObjectStaticState">
+        </div>
+        <div class="property-row" v-if="isPropertyEnabled(selectedObject.getClass(), 'friction')">
+          <span class="label">Friction</span>
+          <input type="range" min="-1" max="2" step="0.1" :value="getFrictionValue()" :disabled="selectedObject.isStatic()" @input="frictionPreview = parseFloat($event.target.value)" @change="updateFriction($event)">
+          <span class="value">{{ getFrictionValue() }}</span>
+        </div>
+        <div class="property-row" v-if="getPropertySource('deathBlock')">
+          <span class="label">Death Block</span>
+          <input type="checkbox" :checked="isGroupDeathBlock()" @change="toggleDeathBlock">
+        </div>
+        <div class="property-row" v-if="isPropertyEnabled(selectedObject.getClass(), 'text')">
+          <span class="label">Text</span>
+          <input type="text" :value="selectedObject.getText()" :disabled="selectedObject.textEnabled === false" v-on:keyup.enter="$event.target.blur()" @change="updateText($event)">
+        </div>
+      </div>
+      <div class="title" v-if="selectedObject.getClass() === 'reset'">Reset Block Properties</div>
       <div class="level-properties reset-properties" v-if="selectedObject.getClass() === 'reset'">
         <div class="property-row">
           <span class="label">Size</span>

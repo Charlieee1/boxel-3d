@@ -13,6 +13,7 @@ v2.9.4-m1.4.0
 - Added arrow keys controls to level editor
 - Added gravity property to levels
 - Fixed multiselection colour property modification
+- Added detailed block properties menu
 
 v2.9.4-m1.3.1
 - Fixed level caching
