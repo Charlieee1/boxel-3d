@@ -21,8 +21,6 @@
 - Automatically reset (restart) level when making modifications
 - Better platformer friction
 - Fine control block properties
-- New command palette command: set editor snap
-- Set colour on multiselect groups easily
 - Multiple multiselections
 
 # Settings

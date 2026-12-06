@@ -1,5 +1,5 @@
 <script setup>
-  import { onMounted, onUnmounted, ref } from 'vue';
+  import { onMounted, onUnmounted, ref, toRaw } from 'vue';
   import ButtonSettings from './ButtonSettings.vue';
   import Controls from './Controls.vue';
   import FancyPopup from './FancyPopup.vue';
@@ -107,7 +107,8 @@
     editorChain: () => app.levelEditor.armChainMode(),
     editorToggleArrowFineControl: () => toggleSetting('levelEditor.arrowKeysFineControl'),
     editorToggleGrid: () => toggleSetting('levelEditor.visualGrid'),
-    editorToggleDebugMode: () => app.level.showHelpers(toggleSetting('invalidatingSettings.hitboxes')) // Same as the Settings checkbox
+    editorToggleDebugMode: () => app.level.showHelpers(toggleSetting('invalidatingSettings.hitboxes')), // Same as the Settings checkbox
+    editorSetSnap: () => openSetSnapPopup()
   };
 
   // Flips a boolean setting at a path like 'levelEditor.visualGrid' and applies it, returns the new value
@@ -686,19 +687,45 @@
     app.levelHistory.save('Updated object properties');
   }
 
+  const propertyRevision = ref(0); // Bumped after property edits, which bypass selectedObject's reactivity
+
+  // Blocks a property edit applies to (a multiselect group's children instead of its selection box)
+  function getPropertyTargets(property) {
+    propertyRevision.value;
+    return app.levelEditor.getPropertyTargets(toRaw(selectedObject.value)).filter(obj => isPropertyEnabled(obj.getClass(), property));
+  }
+
+  // Block whose value the panel shows for a property
+  function getPropertySource(property) {
+    return getPropertyTargets(property)[0];
+  }
+
+  function isGroupDeathBlock() {
+    const targets = getPropertyTargets('deathBlock');
+    return targets.length > 0 && targets.every(obj => obj.getDeathBlock());
+  }
+
+  // Saves a property edit, except during a group transform, which folds it into its own entry on confirm
+  function savePropertyEdit(description) {
+    propertyRevision.value++;
+    app.levelEditor.updateRender();
+    if (app.levelEditor.isMultiselectTransform() == false) app.levelHistory.save(description);
+  }
+
   function updateColor(e) {
-    selectedObject.value.setColors(e.target.value);
-    app.levelHistory.save('Updated object properties');
+    getPropertyTargets('color').forEach(obj => obj.setColors(e.target.value));
+    savePropertyEdit('Updated object properties');
   }
 
   function updateOpacity(e) {
-    selectedObject.value.setOpacity(e.target.value);
-    app.levelHistory.save('Updated object opacity');
+    getPropertyTargets('opacity').forEach(obj => obj.setOpacity(e.target.value));
+    savePropertyEdit('Updated object opacity');
   }
 
   function toggleDeathBlock() {
-    selectedObject.value.setDeathBlock(!selectedObject.value.getDeathBlock());
-    app.levelHistory.save('Updated death block');
+    const isDeathBlock = !isGroupDeathBlock();
+    getPropertyTargets('deathBlock').forEach(obj => obj.setDeathBlock(isDeathBlock));
+    savePropertyEdit('Updated death block');
   }
 
   // Level Properties popup: sets the level's persisted default new-block color and refreshes the live runtime cache
@@ -857,6 +884,30 @@
           { label: 'X', type: 'text', class: 'half-width', value: Math.round(app.camera.position.x), callback: (e) => app.levelEditor.setCameraX(e.target.value) },
           { label: 'Y', type: 'text', class: 'half-width', value: Math.round(app.camera.position.y), callback: (e) => app.levelEditor.setCameraY(e.target.value) },
           { value: 'Close', type: 'button' }
+        ]
+      }
+    }));
+  }
+
+  // "Set Editor Snap" palette popup: OK applies the typed snap (0 is free placement), Cancel keeps the current one
+  function openSetSnapPopup() {
+    var snap = app.storage.readSettings().levelEditor.snap;
+    window.dispatchEvent(new CustomEvent('openPopup', {
+      detail: {
+        class: 'editor',
+        text: 'Set Editor Snap',
+        inputs: [
+          { label: 'Snap', type: 'text', class: 'half-width', value: snap, callback: (e) => snap = e.target.value },
+          { value: 'Cancel', type: 'button', cancel: true },
+          { value: 'OK', type: 'button', callback: () => {
+            var value = parseFloat(snap);
+            if (Number.isFinite(value) && value >= 0) {
+              var settings = app.storage.getSettings();
+              settings.levelEditor.snap = value;
+              app.updateSettings(settings);
+            }
+            window.dispatchEvent(new CustomEvent('closePopup'));
+          }}
         ]
       }
     }));
@@ -1056,9 +1107,9 @@
             @click="toggleSelectedObjectStaticState"
             title="Pin"
           ><ThemedIcon src="./svg/pin.svg" /></a>
-          <div v-if="isPropertyEnabled(selectedObject.getClass(), 'color')" class="item">
+          <div v-if="getPropertySource('color')" class="item">
             <label title="Color">
-              <input name="color" type="color" :value="selectedObject.color" @change="updateColor($event)">
+              <input name="color" type="color" :value="getPropertySource('color').color" @change="updateColor($event)">
             </label>
           </div>
           <div
@@ -1069,9 +1120,9 @@
             <a action="friction" title="Friction"><ThemedIcon class="icon-medium" src="./svg/friction.svg" /></a>
             <div class="slider"><input name="friction" type="range" min="0" max="1" step="0.25" :value="selectedObject.getFriction()" @change="updateFriction($event)"></div>
           </div>
-          <div v-if="isPropertyEnabled(selectedObject.getClass(), 'opacity')" class="item item-medium">
+          <div v-if="getPropertySource('opacity')" class="item item-medium">
             <a action="opacity" title="Opacity"><ThemedIcon class="icon-medium" src="./svg/opacity.svg" /></a>
-            <div class="slider"><input name="opacity" type="range" min="0" max="1" step="0.01" :value="selectedObject.getOpacity()" @change="updateOpacity($event)"></div>
+            <div class="slider"><input name="opacity" type="range" min="0" max="1" step="0.01" :value="getPropertySource('opacity').getOpacity()" @change="updateOpacity($event)"></div>
           </div>
           <a
             v-if="isPropertyEnabled(selectedObject.getClass(), 'text')"
@@ -1082,9 +1133,9 @@
           ><ThemedIcon src="./svg/type.svg" /></a>
           <a v-if="selectedObject.getClass() === 'checkpoint'" class="item" @click="setTempSpawnFromCheckpoint" title="Set as start position (temporary, for playtesting only)"><ThemedIcon src="./svg/play.svg" /></a>
           <a
-            v-if="isPropertyEnabled(selectedObject.getClass(), 'deathBlock')"
+            v-if="getPropertySource('deathBlock')"
             class="item item-medium"
-            :class="{ selected: selectedObject.getDeathBlock() }"
+            :class="{ selected: isGroupDeathBlock() }"
             @click="toggleDeathBlock"
             title="Death Block (instant kill on touch)"
           ><ThemedIcon class="icon-medium" src="./svg/skull.svg" /></a>

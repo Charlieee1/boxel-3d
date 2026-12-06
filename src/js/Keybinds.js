@@ -70,7 +70,8 @@ export const KEYBIND_ACTIONS = [
   { id: 'editorChain', section: 'editor', label: 'Chain', defaults: [null, null], palette: true, shorthand: 'ch' },
   { id: 'editorToggleArrowFineControl', section: 'editor', label: 'Toggle Arrow Keys Fine Control', defaults: [null, null], palette: true, shorthand: 'afc' },
   { id: 'editorToggleGrid', section: 'editor', label: 'Toggle Grid', defaults: [null, null], palette: true, shorthand: 'tgd' },
-  { id: 'editorToggleDebugMode', section: 'editor', label: 'Toggle Debug Mode', defaults: [null, null], palette: true, shorthand: 'tdm' }
+  { id: 'editorToggleDebugMode', section: 'editor', label: 'Toggle Debug Mode', defaults: [null, null], palette: true, shorthand: 'tdm' },
+  { id: 'editorSetSnap', section: 'editor', label: 'Set Editor Snap', defaults: [null, null], palette: true, shorthand: 'ses' }
 ];
 
 const ACTIONS_BY_ID = Object.fromEntries(KEYBIND_ACTIONS.map(action => [action.id, action]));

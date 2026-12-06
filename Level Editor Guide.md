@@ -128,7 +128,7 @@ Select a block (or a multiselect group in *Transform*, or hover a block with Hov
 - Back-to-back moves of the same block (gizmo drags, **Q** drag-move, arrow presses and glides) undo as one step. Any other edit, moving a different block, or saving starts a new step.
 - Arrow edits with Scale, Rotate or Putty on one block merge the same way, one step per tool.
 
-Autosave can be turned on in **Settings → General → Autosave**.
+Autosave can be turned on in **Settings → Level Editor → Autosave**.
 
 ---
 
@@ -156,7 +156,7 @@ This is never saved with the level. It's cleared when you leave the level.
 Only one of these can be active at a time. The top-right overlay shows which one. **V** always cancels the active mode.
 
 ### Command Palette (P)
-Fast Build, Thin Build, Chain, Cut Out, Hover Preview, Toggle Arrow Keys Fine Control, Toggle Grid and Toggle Debug Mode have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
+Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Toggle Arrow Keys Fine Control, Toggle Grid and Toggle Debug Mode have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
 
 *Toggle Arrow Keys Fine Control*, *Toggle Grid* and *Toggle Debug Mode* flip the matching setting (**Arrow Keys Fine Control**, **Show Grid**, **Debug Mode**) and save it, same as its Settings checkbox. Debug Mode shows/hides hitboxes straight away, and while it's on, runs don't count as verified.
 1. **P** → a translucent popup opens with a search bar and a list of commands (alphabetical when the search is empty).
@@ -170,6 +170,7 @@ Fast Build, Thin Build, Chain, Cut Out, Hover Preview, Toggle Arrow Keys Fine Co
 | `afc` | Toggle Arrow Keys Fine Control |
 | `ch` | Chain |
 | `co` | Cut Out |
+| `dw` | Toggle Fast Build: Draw |
 | `fd` | Toggle Fast Build: Full |
 | `hp` | Toggle Hover Preview |
 | `tdm` | Toggle Debug Mode |
@@ -197,6 +198,10 @@ Besides typing the start of a name, you can type the first letters of its words 
 
 **X** during Transform deletes the whole group immediately.
 
+**Shift+N** during Box Select or Refine empties the selection and stays in Multiselect. During Transform it confirms the group like **C** (one undo step) and leaves Multiselect with nothing selected.
+
+**Hover Preview** (section 7) still works during Box Select and Refine: hovering a block shows its normal gizmo, and pressing on that gizmo edits the block instead of starting a box or adding/removing it. Arrow keys edit the hovered block. The hover gizmo is dropped when Transform starts or Multiselect ends, and Hover Preview stays off during Transform.
+
 ### Fast Build (palette)
 1. **P** → *Toggle Fast Build: Full* → overlay: *Fast Build · Create*.
 2. Click → a block is placed. Move the mouse to set its **size**.
@@ -214,6 +219,14 @@ Besides typing the start of a name, you can type the first letters of its words 
 2. Right-drag from start to end → a one-block-wide strip follows the drag.
 3. Release → the strip is placed. Repeat for more strips.
 4. **V**, or running *Toggle Fast Build: Thin* from the palette again → Thin Build turns off.
+
+### Draw Build (palette)
+1. **P** → *Toggle Fast Build: Draw* → overlay: *Draw Build*.
+2. Right-drag → one-block-wide strips are laid along the path you draw, joined end to end.
+3. Release → the stroke is placed as one undo step. Repeat for more strips.
+4. **V**, or running *Toggle Fast Build: Draw* from the palette again → Draw Build turns off (a stroke in progress is discarded).
+
+**Settings → Level Editor → Draw Build Density** sets how many mouse moves pass between strip points (higher = fewer, longer strips).
 
 ### Chain (palette)
 Makes a row of blocks sag into a hanging shape (like a rope bridge), then freezes it.
@@ -243,13 +256,13 @@ These stay on until pressed (or run) again, and work alongside everything else.
 | Key | Overlay | When on |
 |---|---|---|
 | **N** | *Force Build* | Clicking a block places a new block there instead of selecting it. Shift+click colour copy is unavailable |
-| **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it or use the arrow keys straight away without selecting. The gizmo only moves to another block when the cursor moves, when the camera keys move the camera (the centre of the screen counts as the cursor), or when you turn this on (it checks under the cursor right away). A block moved out from under a still cursor stays attached |
+| **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it or use the arrow keys straight away without selecting. The gizmo only moves to another block when the cursor moves, when the camera keys move the camera (the centre of the screen counts as the cursor), or when you turn this on (it checks under the cursor right away). A block moved out from under a still cursor stays attached. Works in Multiselect's Box Select/Refine (section 6), but not during its Transform or Chain's *Mark Anchors* stage |
 | **Tab** | *3D Arrow Keys* | Arrow keys edit in 3D (section 3). Turns off when nothing is selected |
 | **,** | *Vertex Snap* / *Centre Snap* | Cycles Off → Vertex Snap → Centre Snap → Off. Placed and dragged blocks snap to other blocks' corners (Vertex) or end-centres (Centre) instead of the grid |
 
 **End-centres:** a block that's more than twice as long as it is wide has an end-centre near each end. Other blocks use their middle. Centre Snap is how you line blocks up end to end for Chain.
 
-**Editor Snap** (grid size) and **Show Grid** are in **Settings → General**.
+**Editor Snap** (grid size) and **Show Grid** are in **Settings → Level Editor**.
 
 ---
 
@@ -322,11 +335,11 @@ Not every block type has every control. The player has no Pin or Color.
 | **Shift+Tab** | Putty: switch which end the arrows move |
 | **B**, **B** / **B**, **N** | Flip vertical / horizontal |
 | **N** | Toggle Force Build |
-| **Shift+N** | Deselect |
+| **Shift+N** | Deselect (multiselect: empty the selection, or confirm the group during Transform) |
 | **,** | Cycle snap: Off → Vertex → Centre |
 | **.** | Place rotation pivot |
 | **M** | Multiselect (press again to cancel) |
-| **P** | Command palette: Chain, Cut Out, Toggle Fast Build: Full, Toggle Hover Preview, Toggle Fast Build: Thin, Toggle Arrow Keys Fine Control, Toggle Grid, Toggle Debug Mode, plus most other press-once keys (section 6) |
+| **P** | Command palette: Chain, Cut Out, Toggle Fast Build: Full, Toggle Hover Preview, Toggle Fast Build: Thin, Toggle Fast Build: Draw, Toggle Arrow Keys Fine Control, Toggle Grid, Toggle Debug Mode, plus most other press-once keys (section 6) |
 | **C** | Confirm / advance the active mode |
 | **V** | Cancel the active mode (Fast Build: step back first, see section 6) |
 | **[** | Reset camera onto its orbit point at Z = 0 |

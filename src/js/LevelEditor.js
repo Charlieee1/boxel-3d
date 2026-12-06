@@ -961,7 +961,8 @@ class LevelEditor {
       return {
         x: obj.position.x, y: obj.position.y, z: obj.position.z,
         rx: obj.rotation.x, ry: obj.rotation.y, rz: obj.rotation.z,
-        sx: obj.scale.x, sy: obj.scale.y, sz: obj.scale.z
+        sx: obj.scale.x, sy: obj.scale.y, sz: obj.scale.z,
+        color: obj.color, opacity: obj.getOpacity(), isDeathBlock: obj.getDeathBlock() // Restored on cancel
       };
     });
 
@@ -1082,6 +1083,9 @@ class LevelEditor {
       obj.setScale({ x: o.sx, y: o.sy, z: o.sz }, true);
       obj.setRotation({ x: o.rx, y: o.ry, z: o.rz }, true);
       obj.setPosition({ x: o.x, y: o.y, z: o.z }, true);
+      if (obj.color !== o.color) obj.setColors(o.color);
+      if (obj.getOpacity() !== o.opacity) obj.setOpacity(o.opacity);
+      if (obj.getDeathBlock() !== o.isDeathBlock) obj.setDeathBlock(o.isDeathBlock);
       obj.updateMatrixWorld();
       obj.updateHelper();
     }
@@ -2354,6 +2358,12 @@ class LevelEditor {
   // The real block the gizmo edits: a hover-previewed block, else the selection
   getGizmoObject() {
     return this.hoverPreviewObject || app.selectedObject;
+  }
+
+  // Blocks that colour/opacity/death block edits apply to: a multiselect group's children, never its selection box
+  getPropertyTargets(object) {
+    if (this.isMultiselectTransform() && object === this.exclusiveAction.controlBlock) return this.exclusiveAction.selected;
+    return object ? [object] : [];
   }
 
   // Ends an arrow edit like a gizmo mouseUp: syncs the body and saves one merged history entry per object and mode
