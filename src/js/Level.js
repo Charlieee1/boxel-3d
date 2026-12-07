@@ -552,7 +552,7 @@ class Level extends Group {
       if (object.body == null) return;
       layers.updateObject(object);
       if (layers.isInWorld(object)) {
-        if (layers.isLayered() && object.body.collisionFilter.mask === 0) object.body.collisionFilter.mask = -1; // Made intangible by the editor's 2D rule
+        if (layers.isLayered() && object.body.collisionFilter.mask === 0 && object.isIntangible !== true) object.body.collisionFilter.mask = -1; // Made intangible by the editor's 2D rule
         bodies.push(object.body);
         helpers.push(object.helper);
       }
@@ -707,6 +707,7 @@ class Level extends Group {
     object.setColors(objectData.color || app.level.entityFactory.color);
     object.setOpacity(objectData.opacity != null ? objectData.opacity : 1, true);
     if (objectData.isDeathBlock != null && object.getClass() === 'cube') object.setDeathBlock(objectData.isDeathBlock, true);
+    if (objectData.isIntangible != null) object.setIntangible(objectData.isIntangible, true);
     if (objectData.resetConfig != null && object.getClass() === 'reset') object.setResetConfig(objectData.resetConfig, true);
     if (objectData.controlFriction != null && object.getClass() === 'control') object.setControlFriction(objectData.controlFriction, true);
   }

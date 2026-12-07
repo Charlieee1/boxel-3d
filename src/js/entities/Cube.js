@@ -62,6 +62,8 @@ class Cube extends Mesh {
     this.opacityOrigin = 1;
     this.isDeathBlock = false;
     this.isDeathBlockOrigin = false;
+    this.isIntangible = false;
+    this.isIntangibleOrigin = false;
     this.setPosition({ x: options.x, y: options.y, z: options.z });
     this.setRotation(options.angle);
     this.setScale({ x: options.scaleX, y: options.scaleY, z: options.scaleZ });
@@ -193,6 +195,26 @@ class Cube extends Mesh {
 
   getDeathBlock() {
     return this.isDeathBlock;
+  }
+
+  // Intangible: collides with nothing (mask 0), static ones are also left out of the physics world (see PhysicsLayers.isInWorld)
+  setIntangible(value, updateOrigin = true) {
+    value = value === true;
+    if (this.isIntangible !== value) {
+      if (updateOrigin == false) this.markModified();
+      this.isIntangible = value;
+      this.body.collisionFilter.mask = value ? 0 : -1;
+    }
+    if (updateOrigin == true) this.setIntangibleOrigin(value);
+  }
+
+  setIntangibleOrigin(isIntangible) {
+    this.isIntangibleOrigin = isIntangible;
+    this.markEdited();
+  }
+
+  getIntangible() {
+    return this.isIntangible;
   }
 
   setPosition(position = {}, updateOrigin = true) {
@@ -393,6 +415,7 @@ class Cube extends Mesh {
     this.setJumpMode(this.jumpModeOrigin, false);
     this.setOpacity(this.opacityOrigin, false);
     this.setDeathBlock(this.isDeathBlockOrigin || false, false);
+    this.setIntangible(this.isIntangibleOrigin || false, false);
     Body.setVelocity(this.body, { x: 0, y: 0 });
     Body.setAngularVelocity(this.body, 0);
   }
@@ -717,6 +740,9 @@ class Cube extends Mesh {
 
     // Include death block flag only if enabled
     if (this.isDeathBlockOrigin === true) json.isDeathBlock = true;
+
+    // Include intangible flag only if enabled
+    if (this.isIntangibleOrigin === true) json.isIntangible = true;
 
     // Return json
     return json;

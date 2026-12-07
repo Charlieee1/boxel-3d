@@ -1175,15 +1175,6 @@ class LevelEditor {
     this.updateRender();
   }
 
-  // "I" during a group transform toggles intangibility for the whole selection, keeping the snapshot's z in sync.
-  toggleGroupIntangibility() {
-    var action = this.exclusiveAction;
-    this.toggleIntangibility(action.selected);
-    action.selected.forEach((obj, i) => {
-      if (action.originalStats && action.originalStats[i]) action.originalStats[i].z = obj.position.z;
-    });
-  }
-
   truncateHistory(index) {
     app.levelHistory.history.length = index + 1;
     app.levelHistory.historyIndex = index;
@@ -2925,15 +2916,15 @@ class LevelEditor {
     this.endExclusiveAction();
   }
 
-  // Adds or removes an object's physics body from the live Matter world based on z depth (only z==0 collides).
+  // Adds or removes an object's physics body from the live Matter world (only z==0 collides, static intangible blocks never do)
   updateObjectPhysicsState(target) {
     // Layered 3D physics decides membership for the whole level at once
     if (app.physicsLayers.isLayered()) {
       app.physicsLayers.sync(true);
       return;
     }
-    if (target.position.z == 0) {
-      target.body.collisionFilter.mask = -1;
+    if (app.physicsLayers.isInWorld(target)) {
+      target.body.collisionFilter.mask = target.isIntangible ? 0 : -1;
       if (!Composite.get(app.engine.world, target.body.id, 'body')) {
         World.add(app.engine.world, target.body);
         app.level.helpers.add(target.helper);
@@ -2949,36 +2940,10 @@ class LevelEditor {
     }
   }
 
-  // Marks blocks decorative/non-colliding by nudging z off 0 and syncing the physics body immediately; `objects` defaults to the current selection.
-  toggleIntangibility(objects) {
-    if (objects == null) objects = app.selectedObject ? [app.selectedObject] : [];
-    if (objects.length === 0) return;
-    if (this.canPerformEditorAction() == false && this.isMultiselectTransform() == false) return;
-
-    var changed = false;
-    objects.forEach(obj => {
-      if (obj.positionOrigin.z == 0) {
-        obj.positionOrigin.z = -1e-6;
-        obj.position.z = -1e-6;
-      }
-      else if (obj.positionOrigin.z == -1e-6) {
-        obj.positionOrigin.z = 0;
-        obj.position.z = 0;
-      }
-      else return;
-
-      changed = true;
-      obj.markEdited(); // Origin was written directly, not through a setter
-      this.updateObjectPhysicsState(obj);
-      obj.updateMatrixWorld();
-      window.dispatchEvent(new CustomEvent('objectChange', { detail: obj }));
-    });
-
-    // Outside multiselect, save one entry per toggle; inside a group transform it's folded into the transform's entry instead.
-    if (changed && this.isMultiselectTransform() == false) app.levelHistory.save('Toggled intangibility');
-
-    this.updateRender();
-    this.controlsTransform.dispatchEvent({ type: 'change' });
+  // Intangible property: sets it and adds or removes the body from the world right away (history is saved by the caller)
+  setObjectIntangible(object, value) {
+    object.setIntangible(value);
+    this.updateObjectPhysicsState(object);
   }
 }
 

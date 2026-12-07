@@ -15,6 +15,7 @@ v2.9.4-m1.4.0
 - Fixed multiselection colour property modification
 - Added detailed block properties menu
 - Added platformer friction
+- Added proper block intangibility
 
 v2.9.4-m1.3.1
 - Fixed level caching

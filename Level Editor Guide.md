@@ -45,7 +45,7 @@ The **Draw** tool (pencil) is active by default.
 
 | Type | When the player touches it |
 |---|---|
-| Basic | Solid block (or a death block, see section 9) |
+| Cube | Solid block (or a death block, see section 9) |
 | Tip | Shows its text in a popup, then disappears |
 | Bounce | Launches the player; a taller block bounces harder |
 | Checkpoint | Saves the respawn point |
@@ -84,7 +84,7 @@ Select a block → pick a tool → drag the gizmo.
 - **Repeat a duplication:** hold **Shift** (either one) and drag a block with the Move gizmo → a copy is left behind at the start point. Then press **D** → another copy appears at that same offset. Repeat as needed. A normal drag without Shift resets **D** back to one block above.
 - **Copy colour:** select block A → **Shift+click** block B → B gets A's colour, opacity and death-block setting.
 - **Flip:** press **B** → overlay shows *Flip (Pending)* → press **B** (flip vertical: upside down) or **N** (flip horizontal: mirrored left-right). Any other key cancels the flip.
-- **Intangible:** **K** → a block at Z = 0 stops colliding (becomes decoration). Press **K** again to make it solid.
+- **Intangible:** **K** → turns **Intangible** on/off for the selected block (section 9).
 - **Exact position:** with a block selected, type `X, Y, Z` into the coordinates box → Enter.
 
 ### Custom rotation pivot
@@ -156,12 +156,13 @@ This is never saved with the level. It's cleared when you leave the level.
 Only one of these can be active at a time. The top-right overlay shows which one. **V** always cancels the active mode.
 
 ### Command Palette (P)
-Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Toggle Arrow Keys Fine Control, Toggle Grid and Toggle Debug Mode have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
-
-*Toggle Arrow Keys Fine Control*, *Toggle Grid* and *Toggle Debug Mode* flip the matching setting (**Arrow Keys Fine Control**, **Show Grid**, **Debug Mode**) and save it, same as its Settings checkbox. Debug Mode shows/hides hitboxes straight away, and while it's on, runs don't count as verified.
 1. **P** → a translucent popup opens with a search bar and a list of commands (alphabetical when the search is empty).
 2. Type to filter → the closest matches move to the top. Case doesn't matter, and small typos (e.g. *tihn*) are still found.
 3. **↑ / ↓** → move the highlight. **Enter** (or click) → run the highlighted command. **Esc** or clicking outside → close.
+
+Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Arrow Keys Fine Control, Grid and Debug Mode have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
+
+*Toggle Arrow Keys Fine Control*, *Toggle Grid* and *Toggle Debug Mode* flip and save the matching setting (**Arrow Keys Fine Control**, **Show Grid**, **Debug Mode**), same as its Settings checkbox. Debug Mode shows/hides hitboxes straight away, and while it's on, runs don't count as verified.
 
 **Fast searches:** typing one of these exactly always puts its command at the top:
 
@@ -191,7 +192,7 @@ Besides typing the start of a name, you can type the first letters of its words 
    - Arrow keys: edit the group with the active tool (section 3).
    - **D**: duplicates the group; the copies become the new selection.
    - **D** during a move-drag: stamps a copy at the current spot and keeps dragging.
-   - **K**: toggles intangibility for the group.
+   - **K**: turns **Intangible** on for the whole group, or off if every block already has it.
    - **Shift+click** any block: copies its colour onto the group.
    - **B,B** / **B,N**: flips the group.
 6. **C** → changes are kept as a single undo step. Or **V** / **M** → everything goes back to how it was.
@@ -256,7 +257,7 @@ These stay on until pressed (or run) again, and work alongside everything else.
 | Key | Overlay | When on |
 |---|---|---|
 | **N** | *Force Build* | Clicking a block places a new block there instead of selecting it. Shift+click colour copy is unavailable |
-| **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it or use the arrow keys straight away without selecting. The gizmo only moves to another block when the cursor moves, when the camera keys move the camera (the centre of the screen counts as the cursor), or when you turn this on (it checks under the cursor right away). A block moved out from under a still cursor stays attached. Works in Multiselect's Box Select/Refine (section 6), but not during its Transform or Chain's *Mark Anchors* stage |
+| **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it or use the arrow keys without selecting it. The gizmo only jumps to another block when the cursor moves or the camera keys move the camera (then the centre of the screen counts as the cursor), so a block you move from under a still cursor stays attached. Works in Multiselect's Box Select/Refine (section 6), but not during its Transform or Chain's *Mark Anchors* stage |
 | **Tab** | *3D Arrow Keys* | Arrow keys edit in 3D (section 3). Turns off when nothing is selected |
 | **,** | *Vertex Snap* / *Centre Snap* | Cycles Off → Vertex Snap → Centre Snap → Off. Placed and dragged blocks snap to other blocks' corners (Vertex) or end-centres (Centre) instead of the grid |
 
@@ -291,29 +292,31 @@ Selecting a block shows its property buttons in the left toolbar.
 |---|---|
 | Pin | Static (pinned) or affected by physics |
 | Color | Block colour |
-| Friction | Slider from -1 to 2 in steps of 0.1, with its value shown to the right (0 is ice, 1 is full grip). Disabled while pinned |
+| Friction | Slider from -1 to 2 in steps of 0.1 (0 is ice, 1 is full grip). Disabled while pinned |
 | Opacity | 0 (invisible) to 1 (solid) |
 | Text | Text for Tip and Teleport blocks |
-| Death Block (skull, Cube only) | Touching it kills the player |
+| Death Block (skull, Cube type only) | Touching it kills the player |
 | Set as start position (Checkpoint only) | See section 5 |
+| Intangible (**K**) | Highlighted when on. The block passes through everything and its effect never triggers. Unpinned ones still fall |
 | Gear | Opens the Block Properties popup (below). Hidden while transforming a multiselect group |
 
-Not every block type has every control. The player has no Pin or Color.
+Not every block type has every control. The player has no Pin, Color or Intangible.
 
 ### Block Properties popup (gear)
 
-Sets exact values without editing the level file. Each change applies immediately and is its own undo step. Rows only appear for block types that have them, same as the toolbar.
+Sets exact values. Each change applies immediately and is its own undo step. Rows only appear for block types that have them, same as the toolbar.
 
 | Row | Effect |
 |---|---|
 | Position | X, Y, Z textboxes |
-| Rotation (degrees) | X, Y, Z textboxes, in degrees |
+| Rotation (degrees) | X, Y, Z textboxes |
 | Scale | X, Y, Z textboxes. Must be above 0 |
 | Color | Block colour |
 | Static | Same as Pin |
 | Friction | Same as the toolbar slider. Disabled while static |
-| Platformer Friction | Control only. Slider from 0 to 1 in steps of 0.1, value shown to the right; not disabled while static. Touching the block gives the player its value. Above 0, in control mode, sideways speed (relative to gravity) drops by value × 0.5 each physics tick while not holding the key toward the movement (or holding the opposite key), stopping at 0 instead of reversing; works in the air too. 0 (default) keeps the original control physics. Saved as `controlFriction` (only when not 0) |
-| Death Block | Cube only |
+| Platformer Friction | Control only. Slider from 0 (default) to 1 in steps of 0.1; works while static too. 0 is normal control movement. Higher values slow the player down when they stop pressing toward their movement or press the opposite way, but never push them backwards. Works in the air too. The player gets the value of the last Control block touched |
+| Death Block | Cube type only |
+| Intangible | Checkbox. Same as the toolbar button |
 | Text | Tip and Teleport only |
 
 A textbox applies when you press **Enter** or leave it, and only changes that one axis. An invalid number puts the old value back.
@@ -345,7 +348,7 @@ A textbox applies when you press **Enter** or leave it, and only changes that on
 | **Q** (held) | Drag-move any block |
 | **D** | Duplicate (multiselect: duplicate group, or stamp a copy mid-drag) |
 | **X** | Delete selected block / group |
-| **K** | Toggle intangible |
+| **K** | Toggle Intangible (multiselect: for the whole group) |
 | **0** | Move selected block to Current Z |
 | **A** (held) | Block-type picker (arrows move the highlight) |
 | **←** / **→** / **↑** / **↓** | Edit the selection with the active tool (section 3) |
@@ -357,7 +360,7 @@ A textbox applies when you press **Enter** or leave it, and only changes that on
 | **,** | Cycle snap: Off → Vertex → Centre |
 | **.** | Place rotation pivot |
 | **M** | Multiselect (press again to cancel) |
-| **P** | Command palette: Chain, Cut Out, Toggle Fast Build: Full, Toggle Hover Preview, Toggle Fast Build: Thin, Toggle Fast Build: Draw, Toggle Arrow Keys Fine Control, Toggle Grid, Toggle Debug Mode, plus most other press-once keys (section 6) |
+| **P** | Command palette: Fast/Thin/Draw Build, Chain, Cut Out, Hover Preview, Arrow Keys Fine Control, Grid, Debug Mode, plus most other press-once keys (section 6) |
 | **C** | Confirm / advance the active mode |
 | **V** | Cancel the active mode (Fast Build: step back first, see section 6) |
 | **[** | Reset camera onto its orbit point at Z = 0 |

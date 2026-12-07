@@ -17,7 +17,6 @@
 - Gameplay/deco layers
 - Level editor camera while gameplay is running (player death does not restart level)
 - Level editor guide
-- Proper intangible objects
 - Automatically reset (restart) level when making modifications
 - Multiple multiselections
 

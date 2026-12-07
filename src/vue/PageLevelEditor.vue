@@ -82,8 +82,7 @@
     editorDelete: () => app.levelEditor.deleteSelectedObject(),
     editorMoveToCurrentZ: () => app.levelEditor.resetZAxis(),
     editorToggleIntangibility: () => {
-      if (app.levelEditor.isMultiselectTransform()) app.levelEditor.toggleGroupIntangibility();
-      else app.levelEditor.toggleIntangibility();
+      if (app.levelEditor.canPerformEditorAction() || app.levelEditor.isMultiselectTransform()) toggleIntangible();
     },
     editorConfirm: () => { if (app.levelEditor.canConfirmAction()) app.levelEditor.confirmAction(); },
     editorCancel: () => app.levelEditor.cancelAction(),
@@ -170,7 +169,8 @@
       text: true,
       color: true,
       opacity: true,
-      deathBlock: false
+      deathBlock: false,
+      intangible: true
     },
     overrides: {
       'cube': { text: false, deathBlock: true },
@@ -187,7 +187,7 @@
       'control': { friction: false, text: false },
       'power': { friction: false, text: false },
       'teleport': { friction: false },
-      'player': { static: false, text: false, color: false }
+      'player': { static: false, text: false, color: false, intangible: false }
     }
   };
 
@@ -734,6 +734,20 @@
     savePropertyEdit('Updated death block');
   }
 
+  function isGroupIntangible() {
+    const targets = getPropertyTargets('intangible');
+    return targets.length > 0 && targets.every(obj => obj.getIntangible());
+  }
+
+  // Intangible button, popup row and K: toggles the selection (or a multiselect group) together
+  function toggleIntangible() {
+    const targets = getPropertyTargets('intangible');
+    if (targets.length === 0) return;
+    const isIntangible = !isGroupIntangible();
+    targets.forEach(obj => app.levelEditor.setObjectIntangible(obj, isIntangible));
+    savePropertyEdit('Updated intangibility');
+  }
+
   // Level Properties popup: sets the level's persisted default new-block color and refreshes the live runtime cache
   function updateDefaultColor(e) {
     app.level.defaultBlockColor = e.target.value;
@@ -1190,6 +1204,13 @@
             @click="toggleDeathBlock"
             title="Death Block (instant kill on touch)"
           ><ThemedIcon class="icon-medium" src="./svg/skull.svg" /></a>
+          <a
+            v-if="getPropertySource('intangible')"
+            class="item"
+            :class="{ selected: isGroupIntangible() }"
+            @click="toggleIntangible"
+            title="Intangible (K)"
+          ><ThemedIcon src="./svg/intangible.svg" /></a>
           <a v-if="!isGroupSelection()" class="item" @click="openBlockPropertiesPopup" title="Block Properties"><ThemedIcon src="./svg/gear.svg" /></a>
         </div>
         <div class="properties-separator"></div>
@@ -1302,6 +1323,10 @@
         <div class="property-row" v-if="getPropertySource('deathBlock')">
           <span class="label">Death Block</span>
           <input type="checkbox" :checked="isGroupDeathBlock()" @change="toggleDeathBlock">
+        </div>
+        <div class="property-row" v-if="getPropertySource('intangible')">
+          <span class="label">Intangible</span>
+          <input type="checkbox" :checked="isGroupIntangible()" @change="toggleIntangible">
         </div>
         <div class="property-row" v-if="isPropertyEnabled(selectedObject.getClass(), 'text')">
           <span class="label">Text</span>
