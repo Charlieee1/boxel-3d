@@ -693,6 +693,7 @@
 
   const propertyRevision = ref(0); // Bumped after property edits, which bypass selectedObject's reactivity
   const frictionPreview = ref(null); // Friction slider value while dragging, before it's applied
+  const controlFrictionPreview = ref(null); // Platformer Friction slider value while dragging, before it's applied
 
   // Blocks a property edit applies to (a multiselect group's children instead of its selection box)
   function getPropertyTargets(property) {
@@ -868,6 +869,20 @@
     }
     if (property === 'rotation') value = value * Math.PI / 180;
     app.levelEditor.setObjectTransform(toRaw(selectedObject.value), property, axis, value);
+  }
+
+  // Block Properties popup: the selected Control block's Platformer Friction, rounded for display
+  function getControlFrictionValue() {
+    propertyRevision.value;
+    var value = controlFrictionPreview.value != null ? controlFrictionPreview.value : toRaw(selectedObject.value).getControlFriction();
+    return Math.round(value * 100) / 100;
+  }
+
+  // Block Properties popup: applies the selected Control block's Platformer Friction
+  function updateControlFriction(e) {
+    toRaw(selectedObject.value).setControlFriction(e.target.value);
+    controlFrictionPreview.value = null;
+    savePropertyEdit('Updated platformer friction');
   }
 
   // Block Properties popup: the selected block's friction, rounded for display
@@ -1278,6 +1293,11 @@
           <span class="label">Friction</span>
           <input type="range" min="-1" max="2" step="0.1" :value="getFrictionValue()" :disabled="selectedObject.isStatic()" @input="frictionPreview = parseFloat($event.target.value)" @change="updateFriction($event)">
           <span class="value">{{ getFrictionValue() }}</span>
+        </div>
+        <div class="property-row" v-if="selectedObject.getClass() === 'control'">
+          <span class="label">Platformer Friction</span>
+          <input type="range" min="0" max="1" step="0.1" :value="getControlFrictionValue()" @input="controlFrictionPreview = parseFloat($event.target.value)" @change="updateControlFriction($event)">
+          <span class="value">{{ getControlFrictionValue() }}</span>
         </div>
         <div class="property-row" v-if="getPropertySource('deathBlock')">
           <span class="label">Death Block</span>

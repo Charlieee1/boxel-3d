@@ -134,6 +134,7 @@ class Collision {
               else if (objectA.body.class == 'control') {
                 if (objectB.body.class ==  'player') {
                   app.player.setMode('control', false);
+                  app.player.controlFriction = objectA.getControlFriction();
                   app.player.syncControlsFromHeld();
                   app.assets.audio.play('teleport');
                 }

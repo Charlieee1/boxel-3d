@@ -28,6 +28,7 @@ class Player extends Cube {
     // block zeroes this.controls to stop momentum, but heldControls still reflects reality so a Control
     // block touched later (without ever releasing the key) can immediately resume movement
     this.heldControls = { left: 0, right: 0 };
+    this.controlFriction = 0; // Set by the last Control block touched, 0 is the original control physics
     this.rope = new Rope();
     this.skin = { url: '' };
 
@@ -195,6 +196,7 @@ class Player extends Cube {
     if (this.mode == 'control') {
       // Original credit: https://github.com/Charlieee1/
       var gravity = app.engine.world.gravity;
+      if (this.controlFriction > 0) this.applyControlFriction(gravity);
       var direction = (this.controls.left + this.controls.right); // -1, 0, 1
       var force = { x: gravity.y * direction, y: -gravity.x * direction };
       var velocity = this.body.velocity;
@@ -209,6 +211,23 @@ class Player extends Cube {
       velocity.y += force.y * acceleration;
       Body.setVelocity(this.body, velocity);
     }
+  }
+
+  // Control block "Platformer Friction": slows sideways movement by friction * acceleration unless the player holds toward it, stopping at 0
+  applyControlFriction(gravity) {
+    var right = { x: gravity.y, y: -gravity.x }; // Same sideways axis as updateControls
+    var velocity = this.body.velocity;
+    var speed = Vector.dot(velocity, right);
+    if (speed == 0) return;
+    var moveDirection = speed > 0 ? 1 : -1;
+    var isHoldingToward = moveDirection > 0 ? this.controls.right != 0 : this.controls.left != 0;
+    var isHoldingOpposite = moveDirection > 0 ? this.controls.left != 0 : this.controls.right != 0;
+    if (isHoldingToward && !isHoldingOpposite) return;
+    var speedNext = speed - moveDirection * this.controlFriction * this.controls.acceleration;
+    if (speedNext * moveDirection < 0) speedNext = 0; // Never reverses the movement
+    velocity.x += right.x * (speedNext - speed);
+    velocity.y += right.y * (speedNext - speed);
+    Body.setVelocity(this.body, velocity);
   }
 
   addRope(mouse) {

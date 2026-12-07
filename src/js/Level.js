@@ -708,6 +708,7 @@ class Level extends Group {
     object.setOpacity(objectData.opacity != null ? objectData.opacity : 1, true);
     if (objectData.isDeathBlock != null && object.getClass() === 'cube') object.setDeathBlock(objectData.isDeathBlock, true);
     if (objectData.resetConfig != null && object.getClass() === 'reset') object.setResetConfig(objectData.resetConfig, true);
+    if (objectData.controlFriction != null && object.getClass() === 'control') object.setControlFriction(objectData.controlFriction, true);
   }
 
   showTip(text) {

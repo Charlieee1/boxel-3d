@@ -56,7 +56,7 @@ The **Draw** tool (pencil) is active by default.
 | Grapple | Switches the player to grapple mode (rope) |
 | Finish | Completes the level |
 | Reset | Resets player state; choose what with its gear button (section 9) |
-| Control | Switches the player to control mode (move with left/right) |
+| Control | Switches the player to control mode (move with left/right); set Platformer Friction with its gear button (section 9) |
 | Power | Gives unlimited jumps |
 | Teleport | Moves the player to the `X, Y` written in the block's text |
 
@@ -291,16 +291,34 @@ Selecting a block shows its property buttons in the left toolbar.
 |---|---|
 | Pin | Static (pinned) or affected by physics |
 | Color | Block colour |
-| Friction | 0 (ice) to 1 (full grip). Disabled while pinned |
+| Friction | Slider from -1 to 2 in steps of 0.1, with its value shown to the right (0 is ice, 1 is full grip). Disabled while pinned |
 | Opacity | 0 (invisible) to 1 (solid) |
 | Text | Text for Tip and Teleport blocks |
 | Death Block (skull, Cube only) | Touching it kills the player |
 | Set as start position (Checkpoint only) | See section 5 |
-| Gear (Reset only) | Choose what the Reset block resets (below) |
+| Gear | Opens the Block Properties popup (below). Hidden while transforming a multiselect group |
 
 Not every block type has every control. The player has no Pin or Color.
 
-**Reset block options** (each checkbox applies immediately):
+### Block Properties popup (gear)
+
+Sets exact values without editing the level file. Each change applies immediately and is its own undo step. Rows only appear for block types that have them, same as the toolbar.
+
+| Row | Effect |
+|---|---|
+| Position | X, Y, Z textboxes |
+| Rotation (degrees) | X, Y, Z textboxes, in degrees |
+| Scale | X, Y, Z textboxes. Must be above 0 |
+| Color | Block colour |
+| Static | Same as Pin |
+| Friction | Same as the toolbar slider. Disabled while static |
+| Platformer Friction | Control only. Slider from 0 to 1 in steps of 0.1, value shown to the right; not disabled while static. Touching the block gives the player its value. Above 0, in control mode, sideways speed (relative to gravity) drops by value × 0.5 each physics tick while not holding the key toward the movement (or holding the opposite key), stopping at 0 instead of reversing; works in the air too. 0 (default) keeps the original control physics. Saved as `controlFriction` (only when not 0) |
+| Death Block | Cube only |
+| Text | Tip and Teleport only |
+
+A textbox applies when you press **Enter** or leave it, and only changes that one axis. An invalid number puts the old value back.
+
+**Reset block options** (Reset blocks only, at the bottom of the popup; each checkbox applies immediately):
 
 | Option | Default |
 |---|---|

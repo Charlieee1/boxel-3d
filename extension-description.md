@@ -14,6 +14,7 @@ v2.9.4-m1.4.0
 - Added gravity property to levels
 - Fixed multiselection colour property modification
 - Added detailed block properties menu
+- Added platformer friction
 
 v2.9.4-m1.3.1
 - Fixed level caching
