@@ -4,6 +4,7 @@ import { PuttyControls } from './PuttyControls';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
 import * as keybinds from './Keybinds.js';
+import { Multiselection } from './Multiselection.js';
 
 // Scratch vector reused for world -> screen projection (multiselect marquee).
 const _screenVec = new Vector3();
@@ -258,7 +259,7 @@ class LevelEditor {
     this.updateRender();
   }
 
-  // Whether an editor mode (drag-move, fast/thin/draw build, multiselect marquee/refine/anchor, cut-out, set-pivot) suppresses vanilla clicking; transform stage is not suppressed.
+  // Whether an editor mode (drag-move, fast/thin/draw build, multiselect marquee/anchor, cut-out, set-pivot) suppresses vanilla clicking; transform stage is not suppressed.
   isVanillaClickingSuppressed() {
     return this.dragMove.enabled
       || this.exclusiveAction?.name === 'fast-build'
@@ -274,13 +275,9 @@ class LevelEditor {
     return this.exclusiveAction?.name === 'multiselect' && this.exclusiveAction.stage === 'marquee';
   }
 
-  isMultiselectRefine() {
-    return this.exclusiveAction?.name === 'multiselect' && this.exclusiveAction.stage === 'refine';
-  }
-
-  // Both selection stages (marquee + refine) drive the pointer handlers; transform is driven by the gizmo instead.
+  // The selection stage (marquee) drives the pointer handlers; transform is driven by the gizmo instead.
   isMultiselectSelectionStage() {
-    return this.isMultiselectMarquee() || this.isMultiselectRefine();
+    return this.isMultiselectMarquee();
   }
 
   isMultiselectTransform() {
@@ -320,8 +317,8 @@ class LevelEditor {
 
   dragMoveDown(e) {
     if (this.dragMove.state == 'moving') return;
-    // In multiselect transform, Q grabs the group control block so the whole selection moves together.
-    var object = this.isMultiselectTransform() ? this.exclusiveAction.controlBlock : app.mouse.clickObject(e);
+    // In multiselect transform, Q grabs the multiselection so the whole selection moves together.
+    var object = this.isMultiselectTransform() ? this.exclusiveAction.group : app.mouse.clickObject(e);
     if (object == null) return;
 
     this.dragMove.state = 'moving';
@@ -363,8 +360,8 @@ class LevelEditor {
     }
     this.dragMove.moved = true;
 
-    // If the grabbed object is the multiselect control block, remap the group.
-    if (this.isMultiselectTransform() && object === this.exclusiveAction.controlBlock) {
+    // If the grabbed object is the multiselection, remap its blocks.
+    if (this.isMultiselectTransform() && object === this.exclusiveAction.group) {
       this.updateGroupTransform();
     }
 
@@ -374,13 +371,13 @@ class LevelEditor {
   dragMoveUp() {
     if (this.dragMove.state == 'static') return;
     this.dragMove.state = 'static';
-    var isGroupMove = this.isMultiselectTransform() && app.selectedObject === this.exclusiveAction.controlBlock;
+    var isGroupMove = this.isMultiselectTransform() && app.selectedObject === this.exclusiveAction.group;
     // Outside multiselect, save one entry per move; inside a group transform it's folded into the transform's entry instead.
     if (this.dragMove.moved && isGroupMove == false) app.levelHistory.save('Moved object', this.getTranslateHistoryKey(app.selectedObject));
     // Drag-to-move is a translate action - an actual move (single object or group) clears the custom pivot (see keybinds.md "." details).
     if (this.dragMove.moved) this.clearCustomPivot();
-    // Keep the control block selected (gizmo stays) if Q moved the group; otherwise clear the transient selection.
-    app.selectedObject = isGroupMove ? this.exclusiveAction.controlBlock : null;
+    // Keep the multiselection selected (gizmo stays) if Q moved the group; otherwise clear the transient selection.
+    app.selectedObject = isGroupMove ? this.exclusiveAction.group : null;
   }
 
   // Fast build: click-place, drag-scale, drag-rotate, drag-move, click to finalize and start the next block.
@@ -718,12 +715,16 @@ class LevelEditor {
     action.origin = null;
   }
 
-  // ============================== Multiselect: marquee-select a group of objects, then transform them together via "C". ==============================
+  // ============================== Multiselect: box-select blocks into a multiselection, then transform them together ==============================
 
   toggleMultiselect() {
     if (this.exclusiveAction?.name === 'multiselect') {
-      this.cancelAction();
-      return;
+      // A selected multiselection is deselected (its blocks keep their edits), then a new box select starts
+      if (this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain') this.confirmMultiselectTransform();
+      else {
+        this.cancelAction();
+        return;
+      }
     }
     if (this.canPerformEditorAction() == false) return;
     this.startMultiselect();
@@ -732,32 +733,43 @@ class LevelEditor {
   // `purpose`: null for plain "M" multiselect, or 'chain' when reused by "P" (see armChainMode()).
   startMultiselect(purpose = null) {
     var action = this.startExclusiveAction('multiselect', {
-      confirm: () => this.enterMultiselectRefine(),
+      confirm: () => this.finishMarquee(),
       cancel: () => this.cleanupMultiselect(),
       purpose: purpose
     });
     this.setExclusiveActionStage('marquee');
     action.selected = [];
     action.marquee = { active: false, dragged: false, x1: 0, y1: 0, x2: 0, y2: 0 };
-    action.controlBlock = null;
+    action.group = new Multiselection(); // Outlines the box selection while dragging
+    action.group.showOutlines(app.scene, false);
     action.originalStats = null;
     action.groupBox = null;
     action.historyIndex = null;
+    action.dataSnapshot = null; // Exported blocks at the start, to tell whether confirming changed anything
+    action.changed = false;
     action.scaleMode = 'free'; // 'free' | 'xy-locked' | 'xyz-locked'
     action.anchors = new Set(); // chain purpose only: blocks flagged static in the anchor stage (see enterChainAnchorStage)
     this.setOrbitLeftEnabled(false); // left = marquee; middle/right/wheel = camera
   }
 
-  // Stage 2: precise add/remove by clicking individual objects.
-  enterMultiselectRefine() {
+  // Ends the box select: plain multiselect goes straight to transforming the multiselection, chain to marking anchors
+  finishMarquee() {
     var action = this.exclusiveAction;
-    if (action.stage !== 'marquee') return;
-    this.setExclusiveActionStage('refine');
-    // Chain purpose diverts after refine into anchor-marking instead of the normal transform stage (see keybinds.md "P").
-    action.confirm = action.purpose === 'chain' ? () => this.enterChainAnchorStage() : () => this.enterMultiselectTransform();
-    action.cancel = () => this.cleanupMultiselect();
-    this.setOrbitLeftEnabled(true); // left-click toggles, left-drag pans the camera
+    if (action.stage !== 'marquee' || action.selected.length === 0) return; // nothing captured: stay put
     this.hideMarquee();
+    if (action.purpose === 'chain') {
+      this.enterChainAnchorStage();
+      return;
+    }
+    this.enterMultiselectTransform(action.group);
+  }
+
+  // Selects a multiselection for transforming, as if it had just been box selected
+  selectMultiselection(group) {
+    if (this.canPerformEditorAction() == false) return false;
+    this.startMultiselect();
+    this.enterMultiselectTransform(group);
+    return true;
   }
 
   // Shared teardown for every exit path (cancel, group delete, editor-exit safety net).
@@ -765,10 +777,11 @@ class LevelEditor {
     var action = this.exclusiveAction;
     if (action == null || action.name !== 'multiselect') return;
 
-    action.selected.forEach(obj => this.unhighlightObject(obj));
-    if (action.controlBlock) {
-      app.level.removeObject(action.controlBlock, true);
-      action.controlBlock = null;
+    action.selected.forEach(obj => this.unhighlightObject(obj)); // Chain anchor colours
+    if (action.group) {
+      action.group.hideOutlines();
+      action.group.removeFromParent();
+      action.group = null;
     }
     this.hideMarquee();
     app.level.deselectLevel();
@@ -783,11 +796,11 @@ class LevelEditor {
     this.updateRender();
   }
 
-  // ----- Marquee + refine stages: pointer handling -----
+  // ----- Marquee stage: pointer handling -----
 
   multiselectPointerDown(e) {
     if (e.button !== 0) return; // only the left button selects; middle/right pan/rotate
-    if (this.isMouseOverGizmo()) return; // A hover preview gizmo takes the press, no box select or toggle
+    if (this.isMouseOverGizmo()) return; // A hover preview gizmo takes the press, no box select
     var m = this.exclusiveAction.marquee;
     m.active = true;
     m.dragged = false;
@@ -804,37 +817,19 @@ class LevelEditor {
     // Distinguish a drag from a click
     if (m.dragged == false && (Math.abs(m.x2 - m.x1) + Math.abs(m.y2 - m.y1)) <= 4) return;
     m.dragged = true;
-
-    // Only the marquee stage draws a rectangle; in refine a left-drag is just a camera pan.
-    if (this.isMultiselectMarquee()) {
-      this.updateMarqueeRect(m.x1, m.y1, m.x2, m.y2);
-      this.setMultiselectSelection(this.objectsInScreenRect(m.x1, m.y1, m.x2, m.y2));
-    }
+    this.updateMarqueeRect(m.x1, m.y1, m.x2, m.y2);
+    this.setMultiselectSelection(this.objectsInScreenRect(m.x1, m.y1, m.x2, m.y2));
   }
 
   multiselectPointerUp(e) {
-    var action = this.exclusiveAction;
-    var m = action.marquee;
+    var m = this.exclusiveAction.marquee;
     if (m.active == false) return;
     m.active = false;
     this.hideMarquee();
-
-    if (this.isMultiselectMarquee()) {
-      // Stage 1: only a drag (re)selects; a plain click does nothing.
-      if (m.dragged) this.setMultiselectSelection(this.objectsInScreenRect(m.x1, m.y1, e.clientX, e.clientY));
-    }
-    else if (this.isMultiselectRefine()) {
-      // Stage 2: a plain click toggles the object under the cursor (a drag was just a camera pan).
-      if (m.dragged == false) {
-        var obj = app.mouse.clickObject(e);
-        if (obj && obj.isCube === true && obj !== app.player) {
-          var next = action.selected.indexOf(obj) === -1
-            ? action.selected.concat([obj])
-            : action.selected.filter(o => o !== obj);
-          this.setMultiselectSelection(next);
-        }
-      }
-    }
+    // Only a drag selects; a plain click does nothing
+    if (m.dragged == false) return;
+    this.setMultiselectSelection(this.objectsInScreenRect(m.x1, m.y1, e.clientX, e.clientY));
+    this.finishMarquee();
   }
 
   // Every non-player level block whose projected center lies inside the rect.
@@ -848,7 +843,6 @@ class LevelEditor {
     for (var i = 0; i < children.length; i++) {
       var obj = children[i];
       if (obj.isCube !== true || obj === app.player) continue;
-      if (obj === this.exclusiveAction?.controlBlock) continue;
       var corners = this.getScreenCorners(obj);
       // Any covered part of the block selects it; fall back to its centre if part of it is behind the camera
       if (corners == null) {
@@ -902,20 +896,12 @@ class LevelEditor {
     };
   }
 
-  // Update the highlighted selection to exactly `objects`, diffing highlights.
+  // Sets the box selection to exactly `objects`
   setMultiselectSelection(objects) {
     var action = this.exclusiveAction;
-    action.selected.forEach(obj => { if (objects.indexOf(obj) === -1) this.unhighlightObject(obj); });
-    objects.forEach(obj => { if (action.selected.indexOf(obj) === -1) this.highlightObject(obj); });
     action.selected = objects;
-  }
-
-  highlightObject(obj) {
-    if (obj.getClass && obj.getClass() === 'player') return;
-    if (obj._msOriginalColor == null) obj._msOriginalColor = obj.color;
-    // White, or cyan if already white, for contrast; updateOrigin=false keeps the stored color intact.
-    obj.setColors(obj._msOriginalColor === '#ffffff' ? '#00ffff' : '#ffffff', false);
-    obj.updateMatrixWorld();
+    action.group.members = objects.slice();
+    action.group.updateOutlines();
   }
 
   unhighlightObject(obj) {
@@ -938,15 +924,51 @@ class LevelEditor {
     window.dispatchEvent(new CustomEvent('setMarquee', { detail: null }));
   }
 
-  // ----- Transform stage: translucent control block + proportional remap -----
+  // ----- Ctrl+click: add or remove blocks -----
 
-  enterMultiselectTransform() {
+  // Ctrl+click: toggles a block in or out of the selected multiselection, starting one if needed
+  toggleMultiselectMember(target) {
+    if (target == null || target.isCube !== true || target === app.player) return;
+    var group;
+    if (this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain') {
+      group = this.exclusiveAction.group;
+      this.confirmMultiselectTransform();
+    }
+    else {
+      if (this.canPerformEditorAction() == false) return;
+      group = new Multiselection();
+      var selected = app.selectedObject;
+      if (selected != null && selected.isCube === true && selected !== app.player) group.addMember(selected);
+    }
+
+    // A member leaves with its nested multiselection, an outside block joins
+    var member = group.members.find(m => m === target || (m.isMultiselection && m.getBlocks().includes(target)));
+    if (member == null) group.addMember(target);
+    else group.removeMember(member);
+
+    app.level.deselectLevel();
+    this.detachControls();
+    this.clearCustomPivot(); // switching selection clears any custom pivot
+    if (group.getBlocks().length === 0) {
+      window.dispatchEvent(new CustomEvent('setSelectedObject'));
+      return;
+    }
+    this.selectMultiselection(group);
+  }
+
+  // ----- Transform stage: outlined multiselection + proportional remap -----
+
+  enterMultiselectTransform(group) {
     var action = this.exclusiveAction;
-    if (action.stage === 'transform') return; // already there
-    if (action.selected.length === 0) return; // nothing captured: stay put
+    var blocks = group.getBlocks();
+    if (blocks.length === 0) return; // nothing captured: stay put
 
-    // The translucent control block is the indicator now - drop the highlights
-    action.selected.forEach(obj => this.unhighlightObject(obj));
+    if (action.group && action.group !== group) {
+      action.group.hideOutlines();
+      action.group.removeFromParent();
+    }
+    action.group = group;
+    action.selected = blocks;
     this.hideMarquee();
 
     // Snapshot each object's transform and compute the group's bounding box
@@ -971,7 +993,7 @@ class LevelEditor {
       boxX: (maxX - minX) || app.BOX_SIZE, boxY: (maxY - minY) || app.BOX_SIZE, boxZ: (maxZ - minZ) || app.BOX_SIZE
     };
 
-    // A custom pivot (".") overrides the group's rotation center by moving the control block itself there -
+    // A custom pivot (".") overrides the group's rotation center by moving the multiselection itself there -
     // scale/translate for this transform session become relative to it too (documented tradeoff, see keybinds.md "." details).
     if (this.customPivot != null) {
       action.groupBox.midX = this.customPivot.x;
@@ -981,24 +1003,17 @@ class LevelEditor {
 
     // Preserve the pre-transform history point so confirm/cancel always resolve to one clean entry.
     if (action.historyIndex == null) action.historyIndex = app.levelHistory.historyIndex;
+    if (action.dataSnapshot == null) action.dataSnapshot = { blocks: blocks, data: blocks.map(obj => JSON.stringify(obj.toJSON())) };
 
     var box = action.groupBox;
-    var block = app.level.entityFactory.createObject('cube');
-    app.level.setObjectProperties(block, {
-      class: 'cube', color: '#00ffff', isStatic: true,
-      position: { x: box.midX, y: box.midY, z: box.midZ },
-      rotation: { x: 0, y: 0, z: 0 },
-      scale: { x: box.boxX, y: box.boxY, z: box.boxZ }
-    });
-    app.level.addObject(block);
-    block.helper.visible = false; // Temporary scaffolding, not a real block - no debug hitbox
-    action.controlBlock = block;
+    group.position.set(box.midX, box.midY, box.midZ);
+    group.rotation.set(0, 0, 0);
+    group.scale.set(box.boxX, box.boxY, box.boxZ);
+    app.scene.add(group);
+    group.updateMatrixWorld();
+    group.showOutlines(app.scene);
 
-    // Keep the control block translucent and cyan through normal selection (baseSelect would otherwise recolor it white); doesn't affect clicking.
-    var baseSelect = block.select.bind(block);
-    block.select = state => { baseSelect(state); block.shapes.setColors('#00ffff', false); block.shapes.setOpacities(0.2); };
-
-    // Advance the stage before attaching so attachControls() correctly treats this as the group's control block
+    // Advance the stage before attaching so attachControls() correctly treats this as the selected multiselection
     // (isMultiselectTransform() must already be true here, or a custom pivot would wrongly route it through the pivot proxy).
     this.setExclusiveActionStage('transform');
     action.confirm = () => this.confirmMultiselectTransform();
@@ -1007,20 +1022,19 @@ class LevelEditor {
     // Select it so the transform gizmo attaches.
     this.hoverPreviewObject = null; // The group's gizmo replaces any hover attach
     app.level.deselectLevel();
-    app.selectedObject = block;
-    block.select(true);
-    this.attachControls(block);
+    app.selectedObject = group;
+    this.attachControls(group);
     this.setOrbitLeftEnabled(true); // left-drag pans; the gizmo captures its handles
 
-    window.dispatchEvent(new CustomEvent('setSelectedObject', { detail: block }));
+    window.dispatchEvent(new CustomEvent('setSelectedObject', { detail: group }));
     this.updateRender();
   }
 
-  // Remap every selected object from the control block's transform: scale by box factors, rotate, then translate.
+  // Remap every selected object from the multiselection's transform: scale by box factors, rotate, then translate.
   updateGroupTransform() {
     var action = this.exclusiveAction;
     if (this.isMultiselectTransform() == false) return;
-    var ctrl = action.controlBlock;
+    var ctrl = action.group;
     if (ctrl == null) return;
     var box = action.groupBox;
 
@@ -1048,9 +1062,8 @@ class LevelEditor {
 
     // Keep the selection box's own displayed scale in sync with the locked factors, not just the raw drag.
     if (scaleMode !== 'free') {
-      ctrl.setScale({ x: box.boxX * factorX, y: box.boxY * factorY, z: box.boxZ * factorZ }, true);
+      ctrl.setScale({ x: box.boxX * factorX, y: box.boxY * factorY, z: box.boxZ * factorZ });
       ctrl.updateMatrixWorld();
-      ctrl.updateHelper();
     }
 
     for (var i = 0; i < action.selected.length; i++) {
@@ -1103,18 +1116,29 @@ class LevelEditor {
     return [x, y, z];
   }
 
+  // Whether the session edited its blocks
+  hasMultiselectChanged(action) {
+    if (action.changed) return true;
+    var snapshot = action.dataSnapshot;
+    if (snapshot == null) return false;
+    return snapshot.blocks.some((obj, i) => JSON.stringify(obj.toJSON()) !== snapshot.data[i]);
+  }
+
   confirmMultiselectTransform() {
-    // Objects are already at their transformed positions - drop the control block and collapse history into one entry.
-    var idx = this.exclusiveAction.historyIndex;
+    // Objects are already at their transformed positions - remove the multiselection, leaving its blocks as they are, and collapse history into one entry.
+    var action = this.exclusiveAction;
+    var idx = action.historyIndex;
+    var changed = this.hasMultiselectChanged(action);
     this.cleanupMultiselect();
     if (idx != null) {
       this.truncateHistory(idx);
-      app.levelHistory.save('Multiselect transform');
+      if (changed) app.levelHistory.save('Multiselect transform');
     }
   }
 
   cancelMultiselectTransform() {
-    var idx = this.exclusiveAction.historyIndex;
+    var action = this.exclusiveAction;
+    var idx = action.historyIndex;
     this.revertGroupTransform();
     this.cleanupMultiselect();
     if (idx != null) this.truncateHistory(idx); // back to the pre-transform state
@@ -1135,6 +1159,7 @@ class LevelEditor {
     action.selected.forEach(obj => app.level.removeObject(obj, true));
     action.selected = [];
     action.originalStats = null;
+    action.group.members = [];
     this.cleanupMultiselect();
     if (idx != null) {
       this.truncateHistory(idx);
@@ -1145,7 +1170,7 @@ class LevelEditor {
   duplicateMultiselectGroup() {
     var action = this.exclusiveAction;
 
-    // Duplicate each selected object; the offset copies become the new selection with a fresh transform stage.
+    // Duplicate each selected object; the offset copies become a multiselection of their own with a fresh transform stage.
     var copies = action.selected.map(obj => app.level.duplicateObject(obj));
     copies.forEach(copy => {
       copy.setPosition({
@@ -1156,22 +1181,18 @@ class LevelEditor {
       copy.updateMatrixWorld();
       copy.updateHelper();
     });
-
-    if (action.controlBlock) {
-      app.level.removeObject(action.controlBlock, true);
-      action.controlBlock = null;
-    }
+    var copyGroup = new Multiselection();
+    copies.forEach(copy => copyGroup.addMember(copy));
+    action.changed = true;
     app.level.deselectLevel();
-
-    action.selected = copies;
-    action.stage = 'refine';   // any non-transform stage so enterMultiselectTransform() proceeds
-    this.enterMultiselectTransform();
+    this.enterMultiselectTransform(copyGroup);
   }
 
   // "D" held mid-drag: stamp a duplicate at the current location without interrupting the live drag or applying an offset.
   stampMultiselectGroupDuplicate() {
     var action = this.exclusiveAction;
     action.selected.forEach(obj => app.level.duplicateObject(obj));
+    action.changed = true;
     this.updateRender();
   }
 
@@ -1205,7 +1226,6 @@ class LevelEditor {
     for (var i = 0; i < children.length; i++) {
       var obj = children[i];
       if (obj.isCube !== true || obj === app.player || obj === exclude) continue;
-      if (this.exclusiveAction?.controlBlock === obj) continue; // never snap to the (transient) multiselect control block
       var candidates;
       if (this.snapMode === 'vertex') candidates = app.util.getBlockEndPoints(obj).vertices;
       else if (this.snapMode === 'centre') candidates = app.util.getBlockEndCandidates(obj).points;
@@ -1237,7 +1257,6 @@ class LevelEditor {
     for (var i = 0; i < children.length; i++) {
       var other = children[i];
       if (other.isCube !== true || other === app.player || other === obj) continue;
-      if (this.exclusiveAction?.controlBlock === other) continue; // never snap to the (transient) multiselect control block
 
       if (matchVertices) {
         var points = app.util.getBlockEndPoints(other);
@@ -1293,7 +1312,6 @@ class LevelEditor {
     for (var i = 0; i < children.length; i++) {
       var other = children[i];
       if (other.isCube !== true || other === app.player || other === exclude) continue;
-      if (this.exclusiveAction?.controlBlock === other) continue;
 
       if (matchVertices) {
         var points = app.util.getBlockEndPoints(other);
@@ -1487,6 +1505,7 @@ class LevelEditor {
     if (this.isEditorPaused()) {
       // Manually update matrices for edited objects (scene.matrixWorldAutoUpdate is off)
       if (app.selectedObject) app.selectedObject.updateMatrixWorld();
+      if (this.exclusiveAction?.group) this.exclusiveAction.group.updateOutlines(); // Block outlines follow edits
       this.controlsTransform.getHelper().updateMatrixWorld();
       this.controlsPutty.getHelper().updateMatrixWorld();
       app.camera.updateMatrixWorld();
@@ -1593,6 +1612,7 @@ class LevelEditor {
 
   mouseUp(e) {
     var target = app.mouse.clickObject(e);
+    var isCtrlClick = e.button === 0 && (e.ctrlKey || e.metaKey);
     app.mouse.setPosition('up', app.mouse.getPosition(e));
 
     // Allow quick erase
@@ -1606,18 +1626,16 @@ class LevelEditor {
         if (target && this.forceBuildEnabled == false) {
           // Copy selected object color to target color
           if (keybinds.isHeld('editorShiftModifier', this.keys)) {
-            // During a group transform, copy the clicked block's color onto every selected block (never the control block).
+            // During a group transform, copy the clicked block's color onto every selected block.
             if (this.isMultiselectTransform()) {
               var action = this.exclusiveAction;
-              if (target !== action.controlBlock) {
-                // No history entry here - recoloring is folded into the transform's own single entry on confirm/cancel.
-                action.selected.forEach(obj => {
-                  obj.setColors(target.color);
-                  obj.setOpacity(target.getOpacity());
-                  if (obj.getClass() === 'cube') obj.setDeathBlock(target.getDeathBlock());
-                });
-                this.updateRender();
-              }
+              // No history entry here - recoloring is folded into the transform's own single entry on confirm/cancel.
+              action.selected.forEach(obj => {
+                obj.setColors(target.color);
+                obj.setOpacity(target.getOpacity());
+                if (obj.getClass() === 'cube') obj.setDeathBlock(target.getDeathBlock());
+              });
+              this.updateRender();
               return;
             }
             if (app.selectedObject) {
@@ -1633,6 +1651,14 @@ class LevelEditor {
           if (this.controlsTransform.moved == false &&
             this.controlsOrbit.moved == false &&
             this.controlsPutty.moved == false) {
+            // Ctrl+click adds or removes the block from the multiselection
+            if (isCtrlClick) {
+              this.toggleMultiselectMember(target);
+              return;
+            }
+            // Clicking a block of the selected multiselection keeps it selected
+            if (this.isMultiselectTransform() && this.exclusiveAction.selected.includes(target)) return;
+            if (this.isMultiselectTransform()) this.confirmMultiselectTransform(); // Clicking off removes the multiselection
             app.level.deselectLevel();
             this.clearCustomPivot(); // switching selection clears any custom pivot from the previous block
             app.selectedObject = target;
@@ -1645,8 +1671,8 @@ class LevelEditor {
           }
         }
         else {
-          // Add a new object if camera did not move
-          if (this.controlsOrbit.moved == false && this.isSnapped()) {
+          // Add a new object if camera did not move (Ctrl+click only selects)
+          if (this.controlsOrbit.moved == false && this.isSnapped() && isCtrlClick == false) {
             var objectType = this.selectedObjectType;
             var placePos = this.snapPoint({ x: app.mouse.down.x, y: app.mouse.down.y, z: this.currentZ }, null, true);
             var objectData = {
@@ -1673,7 +1699,13 @@ class LevelEditor {
         if (this.controlsTransform.moved == false &&
           this.controlsOrbit.moved == false &&
           this.controlsPutty.moved == false &&
-          this.isSnapped()) {
+          this.isSnapped() &&
+          isCtrlClick == false) {
+          // Clicking off removes the multiselection, its blocks keep their edits
+          if (this.isMultiselectTransform()) {
+            this.confirmMultiselectTransform();
+            return;
+          }
           app.level.deselectLevel();
           this.detachControls();
           this.clearCustomPivot(); // deselecting clears any custom pivot (see keybinds.md "." details)
@@ -1755,7 +1787,7 @@ class LevelEditor {
       if (this.exclusiveAction.stage === 'transform') {
         var action = this.exclusiveAction;
         var target = app.selectedObject;
-        var isGroupTarget = target != null && (target === action.controlBlock || action.selected.includes(target));
+        var isGroupTarget = target != null && (target === action.group || action.selected.includes(target));
         if (target != null && isGroupTarget == false) {
           app.level.removeObject(target, true);
           app.levelEditor.detachControls();
@@ -1918,10 +1950,9 @@ class LevelEditor {
   }
 
   // ============================== "P" Chain physics ==============================
-  // Reuses "M" multiselect's box-select/refine staging end to end (same exclusiveAction name 'multiselect',
-  // purpose 'chain' - see startMultiselect()): "P" arms box-select, drag a box, "C" confirms into refine
-  // (add/remove individual blocks by click), "C" again confirms into anchor-marking (click a selected block
-  // to flag/unflag it as a static anchor, default dynamic), "C" a third time finalizes - builds the Matter
+  // Reuses "M" multiselect's box-select staging (same exclusiveAction name 'multiselect', purpose 'chain' - see
+  // startMultiselect()): "P" arms box-select, dragging a box goes into anchor-marking (click a selected block to
+  // flag/unflag it as a static anchor, default dynamic; Ctrl+click adds/removes blocks), "C" finalizes - builds the Matter
   // constraints/visuals scoped to just this selection (see Level.buildChainLinksForCandidates) and ends. "V"/Escape cancels at any stage.
 
   armChainMode() {
@@ -1933,7 +1964,7 @@ class LevelEditor {
     return this.exclusiveAction?.name === 'multiselect' && this.exclusiveAction.purpose === 'chain' && this.exclusiveAction.stage === 'anchor';
   }
 
-  // Stage 3 (chain purpose only): the confirmed box/refine selection becomes the chain's candidate blocks.
+  // Stage 2 (chain purpose only): the box selection becomes the chain's candidate blocks.
   enterChainAnchorStage() {
     var action = this.exclusiveAction;
     if (action.selected.length === 0) return; // nothing captured: stay put
@@ -1941,18 +1972,33 @@ class LevelEditor {
     this.setExclusiveActionStage('anchor');
     action.confirm = () => this.confirmChain();
     action.cancel = () => this.cleanupMultiselect();
-    this.setOrbitLeftEnabled(true); // left-click toggles anchor flag, left-drag pans the camera (same as refine)
-    // Re-tag every selected block's highlight from the plain white/cyan selection color to chain's dynamic (cyan) color.
+    this.setOrbitLeftEnabled(true); // left-click toggles anchor flag, left-drag pans the camera
+    // Colour every selected block chain's dynamic (cyan) colour instead of outlining it.
+    action.group.hideOutlines();
     action.selected.forEach(obj => this.highlightChainBlock(obj, false));
   }
 
   chainAnchorPointerUp(e) {
-    if (this.controlsOrbit.moved || this.isSnapped() == false) return; // ignore camera drags/pans, same click-tolerance convention as refine
+    if (this.controlsOrbit.moved || this.isSnapped() == false) return; // ignore camera drags/pans
     var target = app.mouse.clickObject(e);
-    if (target == null || target === app.player) return;
+    if (target == null || target === app.player || target.isCube !== true) return;
 
     var action = this.exclusiveAction;
-    if (action.selected.indexOf(target) === -1) return; // only candidates from the confirmed selection can be flagged
+    // Ctrl+click adds or removes a candidate block
+    if (e.button === 0 && (e.ctrlKey || e.metaKey)) {
+      if (action.selected.includes(target)) {
+        action.selected = action.selected.filter(obj => obj !== target);
+        action.anchors.delete(target);
+        this.unhighlightObject(target);
+      }
+      else {
+        action.selected = action.selected.concat([target]);
+        this.highlightChainBlock(target, false);
+      }
+      this.updateRender();
+      return;
+    }
+    if (action.selected.indexOf(target) === -1) return; // only candidates from the selection can be flagged
 
     var isAnchor;
     if (action.anchors.has(target)) { action.anchors.delete(target); isAnchor = false; }
@@ -2116,11 +2162,11 @@ class LevelEditor {
     app.levelHistory.save('Flipped object');
   }
 
-  // Flips every selected block's position around the live control block center, plus each block's own flip - folds into the transform's one history entry, same as Q/I/D above.
+  // Flips every selected block's position around the live multiselection center, plus each block's own flip - folds into the transform's one history entry, same as Q/I/D above.
   flipMultiselectGroup(plane) {
     var action = this.exclusiveAction;
     if (action.selected.length === 0) return;
-    var ctrl = action.controlBlock;
+    var ctrl = action.group;
     if (ctrl == null) return;
 
     action.selected.forEach((obj, i) => {
@@ -2146,6 +2192,7 @@ class LevelEditor {
   }
 
   saveLevel() {
+    if (this.isMultiselectTransform()) this.confirmMultiselectTransform(); // Its blocks keep their edits
     this.detachControls();
     app.level.deselectLevel();
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
@@ -2198,6 +2245,7 @@ class LevelEditor {
   }
 
   undo() {
+    if (this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain') this.confirmMultiselectTransform(); // A selected multiselection is deselected first
     if (this.exclusiveAction != null) return; // Reloading the level would leave the active action holding stale objects
     this.detachControls();
     app.levelHistory.undo();
@@ -2205,6 +2253,7 @@ class LevelEditor {
   }
 
   redo() {
+    if (this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain') this.confirmMultiselectTransform(); // A selected multiselection is deselected first
     if (this.exclusiveAction != null) return; // Reloading the level would leave the active action holding stale objects
     this.detachControls();
     app.levelHistory.redo();
@@ -2351,9 +2400,9 @@ class LevelEditor {
     return this.hoverPreviewObject || app.selectedObject;
   }
 
-  // Blocks that colour/opacity/death block edits apply to: a multiselect group's children, never its selection box
+  // Blocks that colour/opacity/death block edits apply to: a multiselection's blocks
   getPropertyTargets(object) {
-    if (this.isMultiselectTransform() && object === this.exclusiveAction.controlBlock) return this.exclusiveAction.selected;
+    if (this.isMultiselectTransform() && object === this.exclusiveAction.group) return this.exclusiveAction.selected;
     return object ? [object] : [];
   }
 
@@ -2575,6 +2624,11 @@ class LevelEditor {
 
   // Syncs the body to the mesh after an edit and saves history; mergeKey defaults to merging only translate edits
   updateSelectedObject(mergeKey, target = app.selectedObject) {
+    // A multiselection has no body, its blocks follow it instead
+    if (target?.isMultiselection) {
+      this.updateGroupTransform();
+      return;
+    }
     if (mergeKey === undefined) mergeKey = this.selectedMode === 'translate' ? this.getTranslateHistoryKey(target) : null;
 
     // Update offset for duplication
@@ -2765,8 +2819,8 @@ class LevelEditor {
   }
 
   selectObjectType(type, checkNull = true, saveHistory = true) {
-    // Swap object by type
-    if (app.selectedObject != null && checkNull == true) {
+    // Swap object by type (not a multiselection)
+    if (app.selectedObject != null && app.selectedObject.isMultiselection !== true && checkNull == true) {
       app.selectedObject = app.level.changeObjectType(app.selectedObject, type);
       app.selectedObject.select(true);
       app.levelEditor.attachControls(app.selectedObject);
@@ -2810,10 +2864,10 @@ class LevelEditor {
   // Objects an edit in progress may be moving before it's saved, always drawn and picked even if the culling grid is stale
   getActiveObjects() {
     var action = this.exclusiveAction;
-    var objects = [app.selectedObject, this.hoverPreviewObject, this.pivotProxyTarget, this.controlsTransform.object, this.controlsPutty.object];
+    var objects = [app.selectedObject, this.hoverPreviewObject, this.pivotProxyTarget, this.controlsTransform.object, this.controlsPutty.object].filter(object => object?.isMultiselection !== true);
     if (action != null) {
       if (Array.isArray(action.selected)) objects.push(...action.selected);
-      objects.push(action.controlBlock, action.block);
+      objects.push(action.block);
     }
     return objects.filter(object => object != null);
   }

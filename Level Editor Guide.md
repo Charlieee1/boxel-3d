@@ -35,6 +35,8 @@ The **Draw** tool (pencil) is active by default.
 - **Erase** tool (eraser icon): left-click deletes blocks until you switch back to Draw.
 - **Shift+N** deselects, same as clicking empty space.
 - **X** deletes the selected block.
+- While a multiselection is selected, clicking one of its blocks keeps the whole multiselection selected (see [Multiselect](#multiselect-m)).
+- **Ctrl+click** (**Cmd+click** on Mac) a block → adds it to a multiselection (see [Multiselect](#multiselect-m)). Ctrl+clicking empty space does nothing; it doesn't place a block.
 - **Choose the block type** with the left toolbar column (see [Block Types](#block-types)) or by holding **A**:
   - With a block selected, picking a type **changes that block** to the new type.
   - New blocks always use the last type picked.
@@ -88,7 +90,7 @@ Select a block → pick a tool → drag the gizmo.
 - **Exact position:** with a block selected, type `X, Y, Z` into the coordinates box → Enter.
 
 ### Custom rotation pivot
-1. Select a block (or a multiselect group).
+1. Select a block (or a multiselection).
 2. Press **.** → overlay shows *Set Pivot*.
 3. Click anywhere → an orange marker appears there.
 4. Press **R** and rotate → the selection spins around the marker.
@@ -96,7 +98,7 @@ Select a block → pick a tool → drag the gizmo.
 The pivot stays for further rotations. It's removed when you deselect, select another block, or finish a move/scale/putty drag with the mouse (arrow keys keep it).
 
 ### Arrow keys
-Select a block (or a multiselect group in *Transform*, or hover a block with Hover Preview on) → pick a tool → press **←/→/↑/↓** → the block is edited with that tool, one step per press. Holding the key repeats the step.
+Select a block (or a multiselection, or hover a block with Hover Preview on) → pick a tool → press **←/→/↑/↓** → the block is edited with that tool, one step per press. Holding the key repeats the step.
 
 | Tool | 2D (default) | 3D (**Tab**) |
 |---|---|---|
@@ -118,8 +120,8 @@ Select a block (or a multiselect group in *Transform*, or hover a block with Hov
 
 | Key | Result |
 |---|---|
-| **Ctrl+Z** / **Ctrl+Shift+Z** | Undo / redo. Ignored while a mode (multiselect, fast build, etc.) is active. Finish it with **C** or cancel it with **V** first |
-| **Ctrl+S** or save icon | Save. The camera and zoom stay where they are, and blocks aren't reset (during a playtest, their start positions are saved) |
+| **Ctrl+Z** / **Ctrl+Shift+Z** | Undo / redo. Ignored while a mode (Multiselect's Box Select, fast build, etc.) is active. Finish it with **C** or cancel it with **V** first. With a multiselection selected, it's deselected first (its changes are kept), then the undo/redo happens |
+| **Ctrl+S** or save icon | Save. The camera and zoom stay where they are, and blocks aren't reset (during a playtest, their start positions are saved). A selected multiselection keeps its changes |
 | **Esc** or **E** | Exit the editor (asks to save if you have unsaved changes) |
 | Eye icon | Save Screenshot: downloads a 1280×720 image of the current view |
 | Gear icon | Open Settings. **Esc** always closes it; **E** closes it unless a slider, checkbox or text field has focus |
@@ -127,6 +129,7 @@ Select a block (or a multiselect group in *Transform*, or hover a block with Hov
 **Undo steps:**
 - Back-to-back moves of the same block (gizmo drags, **Q** drag-move, arrow presses and glides) undo as one step. Any other edit, moving a different block, or saving starts a new step.
 - Arrow edits with Scale, Rotate or Putty on one block merge the same way, one step per tool.
+- Everything done to a multiselection between selecting and deselecting it is one step (section 6).
 
 Autosave can be turned on in **Settings → Level Editor → Autosave**.
 
@@ -181,27 +184,39 @@ Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Arrow Keys Fi
 Besides typing the start of a name, you can type the first letters of its words (`co`, `hp`) or a few of its letters in order (`fd`, `tn`).
 
 ### Multiselect (M)
+Edits several blocks as one.
 1. **M** → overlay: *Multiselect · Box Select*.
-2. Left-drag a box → every block it touches turns white (cyan if it was already white). Drag again to replace the selection.
-3. **C** → *Refine*: click blocks to add/remove them. Left-drag pans the camera.
-4. **C** → *Transform*: a translucent cyan box with a gizmo surrounds the group.
-5. Edit the group:
-   - **T/G**, **S**, **R**: move, scale, rotate the whole group.
+2. Left-drag a box → every block it touches gets a faint white outline.
+3. Release → the boxed blocks become a multiselection and are selected straight away, ready for the gizmo (overlay: *Multiselect · Transform*). A solid white outline surrounds the whole box, and each block in it keeps its faint outline. Pressing **C** during the drag finishes the same way, as long as something is boxed. A box that touches nothing keeps Box Select going.
+4. Edit the multiselection:
+   - **T/G**, **S**, **R**: move, scale, rotate the whole multiselection.
    - **S** again while scaling: cycles *Scale (Unlocked)* → *Locked XY* → *Locked XYZ*.
-   - Hold **Q** and drag: slides the whole group.
-   - Arrow keys: edit the group with the active tool (section 3).
-   - **D**: duplicates the group; the copies become the new selection.
+   - Hold **Q** and drag: slides the whole multiselection.
+   - Arrow keys: edit it with the active tool (section 3).
+   - **D**: duplicates it; the copies become the new multiselection and are selected.
    - **D** during a move-drag: stamps a copy at the current spot and keeps dragging.
-   - **K**: turns **Intangible** on for the whole group, or off if every block already has it.
-   - **Shift+click** any block: copies its colour onto the group.
-   - **B,B** / **B,N**: flips the group.
-6. **C** → changes are kept as a single undo step. Or **V** / **M** → everything goes back to how it was.
+   - **K**: turns **Intangible** on for every block in it, or off if every block already has it.
+   - Left toolbar **Color**, **Opacity** and **Death Block**: apply to every block in it.
+   - **Shift+click** any block: copies its colour onto every block in it.
+   - **B,B** / **B,N**: flips it.
+   - **X**: deletes every block in it immediately.
+5. Deselect it → the multiselection ends. Its blocks go back to being normal blocks, keeping their new positions, sizes, rotations and other edits, and all its edits since you selected it become a single undo step. To deselect, click empty space, click a block outside it, or press **Shift+N** or **C**.
+   Or **V** → cancels instead: everything changed since it was selected goes back, including blocks added or removed with Ctrl+click.
 
-**X** during Transform deletes the whole group immediately.
+**M** with a multiselection selected deselects it (keeping its changes) and starts a new Box Select. **M** during Box Select cancels it.
 
-**Shift+N** during Box Select or Refine empties the selection and stays in Multiselect. During Transform it confirms the group like **C** (one undo step) and leaves Multiselect with nothing selected.
+**Shift+N** during Box Select empties the box and stays in Box Select.
 
-**Hover Preview** (section 7) still works during Box Select and Refine: hovering a block shows its normal gizmo, and pressing on that gizmo edits the block instead of starting a box or adding/removing it. Arrow keys edit the hovered block. The hover gizmo is dropped when Transform starts or Multiselect ends, and Hover Preview stays off during Transform.
+**Ctrl+click** (**Cmd+click** on Mac) a block:
+- With a multiselection selected → adds the block, or removes it if it's already in.
+- With a single block selected → makes a multiselection of both.
+- With nothing selected → starts a multiselection with just that block.
+
+Ctrl+clicking empty space does nothing.
+
+While a multiselection is selected, clicking one of its blocks keeps the whole multiselection selected. Its blocks can't be selected on their own until you deselect it.
+
+**Hover Preview** (section 7) still works during Box Select: hovering a block shows its normal gizmo, and pressing on that gizmo edits the block instead of starting a box. Arrow keys edit the hovered block. The hover gizmo is dropped when a multiselection is selected or Multiselect ends, and Hover Preview stays off while a multiselection is selected.
 
 ### Fast Build (palette)
 1. **P** → *Toggle Fast Build: Full* → overlay: *Fast Build · Create*.
@@ -233,9 +248,8 @@ Besides typing the start of a name, you can type the first letters of its words 
 Makes a row of blocks sag into a hanging shape (like a rope bridge), then freezes it.
 1. Line blocks up end to end (use **Centre Snap**, below).
 2. **P** → *Chain* → drag a box around the blocks.
-3. **C** → *Refine*: click to add/remove blocks.
-4. **C** → *Mark Anchors*: all selected blocks turn cyan; click a block to make it an orange **anchor** (stays fixed).
-5. **C** (needs 2+ blocks) → *Loading…* → the blocks settle under gravity and are frozen in place as normal static blocks.
+3. Release → *Mark Anchors*: all boxed blocks turn cyan. Click a block to toggle it as an orange **anchor** (stays fixed). **Ctrl+click** a block to add it to or remove it from the chain.
+4. **C** (needs 2+ blocks) → *Loading…* → the blocks settle under gravity and are frozen in place as normal static blocks. Or **V** → cancels.
 
 Only blocks whose ends touch exactly are linked. Tilted blocks (X/Y rotation) can't be linked.
 
@@ -257,7 +271,7 @@ These stay on until pressed (or run) again, and work alongside everything else.
 | Key | Overlay | When on |
 |---|---|---|
 | **N** | *Force Build* | Clicking a block places a new block there instead of selecting it. Shift+click colour copy is unavailable |
-| **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it or use the arrow keys without selecting it. The gizmo only jumps to another block when the cursor moves or the camera keys move the camera (then the centre of the screen counts as the cursor), so a block you move from under a still cursor stays attached. Works in Multiselect's Box Select/Refine (section 6), but not during its Transform or Chain's *Mark Anchors* stage |
+| **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it or use the arrow keys without selecting it. The gizmo only jumps to another block when the cursor moves or the camera keys move the camera (then the centre of the screen counts as the cursor), so a block you move from under a still cursor stays attached. Works in Multiselect's Box Select (section 6), but not while a multiselection is selected or during Chain's *Mark Anchors* stage |
 | **Tab** | *3D Arrow Keys* | Arrow keys edit in 3D (section 3). Turns off when nothing is selected |
 | **,** | *Vertex Snap* / *Centre Snap* | Cycles Off → Vertex Snap → Centre Snap → Off. Placed and dragged blocks snap to other blocks' corners (Vertex) or end-centres (Centre) instead of the grid |
 
@@ -298,7 +312,7 @@ Selecting a block shows its property buttons in the left toolbar.
 | Death Block (skull, Cube type only) | Touching it kills the player |
 | Set as start position (Checkpoint only) | See section 5 |
 | Intangible (**K**) | Highlighted when on. The block passes through everything and its effect never triggers. Unpinned ones still fall |
-| Gear | Opens the Block Properties popup (below). Hidden while transforming a multiselect group |
+| Gear | Opens the Block Properties popup (below). Hidden while a multiselection is selected |
 
 Not every block type has every control. The player has no Pin, Color or Intangible.
 
@@ -340,15 +354,16 @@ A textbox applies when you press **Enter** or leave it, and only changes that on
 | Left-click | Select block / place block / deselect (section 2) |
 | Right-click | Delete block |
 | Shift+click | Copy selected block's colour onto the clicked block |
+| Ctrl+click (Cmd+click on Mac) | Add/remove a block from the multiselection, or start one (section 6). Chain *Mark Anchors*: add/remove a block from the chain |
 | **T** / **G** | Move tool |
-| **S** | Scale tool (multiselect transform: press again to cycle scale lock) |
+| **S** | Scale tool (multiselection: press again to cycle scale lock) |
 | **R** | Rotate tool (press again to show/hide X/Y axes) |
 | **F** | Putty tool |
 | **Shift** (held) | Putty: keep angle while stretching. **Shift** (either) with the Move gizmo: duplicate while dragging |
 | **Q** (held) | Drag-move any block |
-| **D** | Duplicate (multiselect: duplicate group, or stamp a copy mid-drag) |
-| **X** | Delete selected block / group |
-| **K** | Toggle Intangible (multiselect: for the whole group) |
+| **D** | Duplicate (multiselection: the copies become the new multiselection, or stamp a copy mid-drag) |
+| **X** | Delete selected block / multiselection |
+| **K** | Toggle Intangible (multiselection: for every block in it) |
 | **0** | Move selected block to Current Z |
 | **A** (held) | Block-type picker (arrows move the highlight) |
 | **←** / **→** / **↑** / **↓** | Edit the selection with the active tool (section 3) |
@@ -356,13 +371,13 @@ A textbox applies when you press **Enter** or leave it, and only changes that on
 | **Shift+Tab** | Putty: switch which end the arrows move |
 | **B**, **B** / **B**, **N** | Flip vertical / horizontal |
 | **N** | Toggle Force Build |
-| **Shift+N** | Deselect (multiselect: empty the selection, or confirm the group during Transform) |
+| **Shift+N** | Deselect (multiselection: ends it, keeping its changes as one undo step. Box Select: empty the box) |
 | **,** | Cycle snap: Off → Vertex → Centre |
 | **.** | Place rotation pivot |
-| **M** | Multiselect (press again to cancel) |
+| **M** | Multiselect: box select (press again to cancel). With a multiselection selected: deselect it and start a new box select |
 | **P** | Command palette: Fast/Thin/Draw Build, Chain, Cut Out, Hover Preview, Arrow Keys Fine Control, Grid, Debug Mode, plus most other press-once keys (section 6) |
-| **C** | Confirm / advance the active mode |
-| **V** | Cancel the active mode (Fast Build: step back first, see section 6) |
+| **C** | Confirm / advance the active mode (Box Select: finish the box. Multiselection: deselect, keeping its changes) |
+| **V** | Cancel the active mode (Fast Build: step back first. Multiselection: undo everything since it was selected; see section 6) |
 | **[** | Reset camera onto its orbit point at Z = 0 |
 | **]** | Set camera X/Y |
 | **Shift+arrows** / **Ctrl+arrows** (held) | Pan / rotate camera |

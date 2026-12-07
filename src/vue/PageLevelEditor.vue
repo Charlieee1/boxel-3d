@@ -187,7 +187,8 @@
       'control': { friction: false, text: false },
       'power': { friction: false, text: false },
       'teleport': { friction: false },
-      'player': { static: false, text: false, color: false, intangible: false }
+      'player': { static: false, text: false, color: false, intangible: false },
+      'multiselection': { static: false, friction: false, text: false } // Colour, opacity, death block and intangible apply to its blocks
     }
   };
 
@@ -212,7 +213,7 @@
   const EXCLUSIVE_ACTION_STAGE_LABELS = {
     'fast-build': { create: 'Create', scale: 'Scale', rotate: 'Rotate', move: 'Move' },
     // "anchor" only occurs for "P" chain, which reuses this same 'multiselect' name/staging (see LevelEditor.armChainMode()).
-    'multiselect': { marquee: 'Box Select', refine: 'Refine', transform: 'Transform', anchor: 'Mark Anchors' }
+    'multiselect': { marquee: 'Box Select', transform: 'Transform', anchor: 'Mark Anchors' }
   };
 
   // Third row shown during multiselect transform + scale mode, reflecting the current scale-lock cycle
@@ -856,9 +857,9 @@
     app.levelHistory.save('Cleared gravity');
   }
 
-  // Whether the selection is a multiselect group's control block, which edits through the gizmo instead
+  // Whether the selection is a multiselection, which edits through the gizmo instead
   function isGroupSelection() {
-    return app.levelEditor.isMultiselectTransform() && toRaw(selectedObject.value) === app.levelEditor.exclusiveAction.controlBlock;
+    return toRaw(selectedObject.value)?.isMultiselection === true;
   }
 
   // Block Properties popup: opens the property list for the selected block

@@ -1,7 +1,6 @@
 # Bugs
 
 # Level editor improvements
-- Replace multi select box with wireframe and add wireframe border to each object
 - Saved object groups
   ctrl+shift+c/v
   for paste, opens translucent grid of screenshots
@@ -11,7 +10,6 @@
 - Object groups
   command palette group/ungroup
   stored as recursive object
-- Allow combinations of modes and easy switching
 - Plugins
 - Group modify (be able to change many models at once)
 - Gameplay/deco layers
@@ -29,6 +27,7 @@
   - Disable interpolation
   - Control interpolation frames separate from rendered frames
 - Search keybinds
+- Export to vanilla savefile
 
 # QOL
 - Lines from teleport blocks to destinations
