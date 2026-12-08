@@ -2196,7 +2196,8 @@ class LevelEditor {
     this.detachControls();
     app.level.deselectLevel();
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
-    app.level.saveLevelData();
+    if (app.savedGroups.isEditing()) app.savedGroups.saveEditedGroup();
+    else app.level.saveLevelData();
     app.levelHistory.endMerge(); // A move after saving must be a new entry, or exiting wouldn't see it as unsaved
     // Remember the history point we saved at, so exiting right after doesn't re-prompt "save this level?".
     this.savedHistoryIndex = app.levelHistory.historyIndex;
@@ -2226,6 +2227,22 @@ class LevelEditor {
   saveAndExitLevelEditor(saveLevel, page = 'level-manager', keepCheckpoint = false) {
     // Safety net: resolve any active exclusive action on exit so it can't leave editor actions gated permanently.
     this.cancelAction();
+
+    // A saved group open as a level exits back to the level it was opened from
+    if (app.savedGroups.isEditing()) {
+      this.detachControls();
+      this.clearCustomPivot();
+      app.play = false;
+      this.setPlaytesting(false);
+      if (saveLevel == true) this.saveLevel();
+      app.savedGroups.stopEditing();
+      // A hard exit still leaves the editor, asking about the level once the group's save popup has closed
+      if (page != 'level-manager') {
+        if (this.isEditorPopupOpen()) window.addEventListener('popupClosed', () => this.exitLevel(page, keepCheckpoint), { once: true });
+        else this.exitLevel(page, keepCheckpoint);
+      }
+      return;
+    }
 
     this.controlsOrbit.enabled = false;
     this.controlsOrbit.reset();
@@ -2567,15 +2584,15 @@ class LevelEditor {
     this.currentZ = value;
   }
 
-  // The orbit's centre projected straight onto the z=0 plane
-  getOrbitCentreOnZ0() {
+  // The orbit's centre projected straight onto the z plane
+  getOrbitCentreOnZ(z = 0) {
     var target = this.controlsOrbit.target;
-    return new Vector3(target.x, target.y, 0);
+    return new Vector3(target.x, target.y, z);
   }
 
   // "[" moves the orbit target to z=0 and resets the camera onto it, unrotated, at the default zoom relative to the current Z-plane
   resetCameraZRotation() {
-    var centre = this.getOrbitCentreOnZ0();
+    var centre = this.getOrbitCentreOnZ();
     this.controlsOrbit.target.copy(centre);
     app.camera.position.set(centre.x, centre.y, app.camera.position.zDefault + this.currentZ);
     app.camera.rotation.set(0, 0, 0);

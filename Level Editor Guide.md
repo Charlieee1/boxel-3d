@@ -114,6 +114,33 @@ Select a block (or a multiselection, or hover a block with Hover Preview on) →
 - **Putty:** the arrows move one end point, drawn in a darker colour. **Shift+Tab** switches to the other end.
 - **Rotate** spins around the custom pivot (above) if one is set.
 
+### Saved Groups
+Saved groups are copied blocks that are kept between levels.
+
+| Key | Result |
+|---|---|
+| **Ctrl+Alt+C** | Copy to Saved Groups: saves the selected block, or the selected multiselection, as a new group at the front of the list |
+| **Ctrl+Shift+V** | Paste from Saved Groups: opens a translucent grid of group thumbnails (below) |
+| **Ctrl+Alt+V** | Paste Latest Saved Group: pastes the first group in the grid without opening it |
+
+1. Select a block or a multiselection → **Ctrl+Alt+C** → the group is saved with a thumbnail: a front-on picture of only its blocks.
+2. In any level, **Ctrl+Shift+V** → click a tile → the group is pasted.
+3. The pasted blocks are centred on the camera's orbit point at **Current Z**, shifted to stay on the grid, and selected as a multiselection (a single block is just selected), ready to move. The paste is one undo step.
+
+**In the grid:**
+- Drag a tile onto another to move it there. The first tile is the one **Ctrl+Alt+V** pastes.
+- Pencil button → *Edit as level* (below). Trash button → deletes that group straight away.
+- **Delete All** → asks for confirmation, then deletes every group.
+
+Very long groups have their long side squashed in the thumbnail so they stay readable. If only one or two blocks are far longer than the rest, they're cut off at the thumbnail's edge instead.
+
+**Edit as level:**
+1. Pencil button on a tile → the group opens as its own level, with the current level's theme and properties and the player standing on top of it. The overlay shows *Editing Saved Group (exit returns to level)*.
+2. Edit it as normal. Saving (**Ctrl+S**, the save icon or autosave) writes the blocks back to the group and retakes its thumbnail.
+3. **Esc** / **E** → asks to save if there are unsaved changes, then returns to the level you were editing, with its unsaved changes, undo history and camera kept.
+
+The pencil button is hidden while editing a group, so groups can't be opened from inside another group. Teleport destinations aren't shifted when a group is pasted somewhere else (same as **D**).
+
 ---
 
 ## 4. Undo, Save, Exit
@@ -362,6 +389,9 @@ A textbox applies when you press **Enter** or leave it, and only changes that on
 | **Shift** (held) | Putty: keep angle while stretching. **Shift** (either) with the Move gizmo: duplicate while dragging |
 | **Q** (held) | Drag-move any block |
 | **D** | Duplicate (multiselection: the copies become the new multiselection, or stamp a copy mid-drag) |
+| **Ctrl+Alt+C** | Copy the selected block / multiselection to Saved Groups (section 3) |
+| **Ctrl+Shift+V** | Open the Saved Groups grid: click to paste, drag to reorder, edit or delete |
+| **Ctrl+Alt+V** | Paste the first saved group |
 | **X** | Delete selected block / multiselection |
 | **K** | Toggle Intangible (multiselection: for every block in it) |
 | **0** | Move selected block to Current Z |

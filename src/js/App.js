@@ -15,6 +15,7 @@ import { PhysicsGrid } from './PhysicsGrid.js';
 import { PhysicsLayers } from './PhysicsLayers.js';
 import { RenderGrid } from './RenderGrid.js';
 import { LevelHistory } from './LevelHistory.js';
+import { SavedGroups } from './SavedGroups.js';
 import { Player } from './entities/Player.js';
 import { Mouse } from './Mouse.js';
 import { LevelEditor } from './LevelEditor.js';
@@ -64,6 +65,7 @@ class App {
     this.assets = new Assets();
     this.level = new Level();
     this.levelHistory = new LevelHistory();
+    this.savedGroups = new SavedGroups();
     this.scene.add(this.level);
     this.scene.add(this.level.helpers);
     this.scene.add(this.player.light); // Out of the player so hiding it never changes the light count (see Player.syncLight)

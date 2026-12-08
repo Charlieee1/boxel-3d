@@ -4,6 +4,7 @@
   import Controls from './Controls.vue';
   import FancyPopup from './FancyPopup.vue';
   import PopupCommandPalette from './PopupCommandPalette.vue';
+  import PopupSavedGroups from './PopupSavedGroups.vue';
   import ThemedIcon from './ThemedIcon.vue';
   import { themes } from '../js/Data.js';
   import * as keybinds from '../js/Keybinds.js';
@@ -38,6 +39,8 @@
   const blockTypePickerVisible = ref(false);
   const hoveredBlockType = ref(null);
   const commandPaletteVisible = ref(false);
+  const savedGroupsVisible = ref(false);
+  const SAVED_GROUP_EDITING_LABEL = 'Editing Saved Group (exit returns to level)';
 
   // Level editor keybind actions by Keybinds.js id, run by keydown and by the command palette
   const EDITOR_ACTIONS = {
@@ -80,6 +83,11 @@
     editorZoomOut: () => app.levelEditor.holdCameraKey('zoom', 0, -1),
     editorDuplicate: () => duplicateSelectedObject(),
     editorDelete: () => app.levelEditor.deleteSelectedObject(),
+    editorCopyGroup: () => app.savedGroups.copySelection(),
+    editorPasteGroup: () => {
+      if (app.levelEditor.canPerformEditorAction() || app.levelEditor.isMultiselectTransform()) savedGroupsVisible.value = true;
+    },
+    editorPasteLastGroup: () => app.savedGroups.pasteFirst(),
     editorMoveToCurrentZ: () => app.levelEditor.resetZAxis(),
     editorToggleIntangibility: () => {
       if (app.levelEditor.canPerformEditorAction() || app.levelEditor.isMultiselectTransform()) toggleIntangible();
@@ -334,6 +342,13 @@
     }
   }
 
+  // Switching between a level and a saved group: the next play starts a fresh run
+  function onSavedGroupEditingChanged(e) {
+    pausedCameraRoll = null;
+    if (e.detail) addRow(SAVED_GROUP_EDITING_LABEL);
+    else removeRowByText(SAVED_GROUP_EDITING_LABEL);
+  }
+
   // Mouse hover on a picker tile: updates the highlight and drives the live type-preview in LevelEditor.js.
   function hoverBlockType(type) {
     hoveredBlockType.value = type;
@@ -446,6 +461,7 @@
     window.addEventListener('snapModeChanged', onSnapModeChanged);
     window.addEventListener('arrowMode3dChanged', onArrowMode3dChanged);
     window.addEventListener('hardExitLevelEditor', hardExit);
+    window.addEventListener('savedGroupEditingChanged', onSavedGroupEditingChanged);
   }
 
   function removeEventListeners() {
@@ -473,6 +489,7 @@
     window.removeEventListener('snapModeChanged', onSnapModeChanged);
     window.removeEventListener('arrowMode3dChanged', onArrowMode3dChanged);
     window.removeEventListener('hardExitLevelEditor', hardExit);
+    window.removeEventListener('savedGroupEditingChanged', onSavedGroupEditingChanged);
   }
 
   function popupOpened() {
@@ -1033,6 +1050,7 @@
     if (keybinds.matchesCode(e, 'editorShiftModifier')) app.levelEditor.controlsPutty.lockRotation = true;
     if (isSettingsOpen.value == true) return;
     if (commandPaletteVisible.value == true) return; // The palette handles its own keys
+    if (savedGroupsVisible.value == true) return;
 
     // Ignore keyboard shortcuts when typing in an input field
     const targetTagName = e?.target?.tagName;
@@ -1111,6 +1129,7 @@
     app.canvas.classList.add('hidden');
     removeEventListeners();
     clearInterval(autosaveInterval);
+    app.savedGroups.forgetEditing();
   });
 </script>
 
@@ -1242,6 +1261,7 @@
       </div>
     </FancyPopup>
     <PopupCommandPalette v-model="commandPaletteVisible" :commands="PALETTE_COMMANDS" />
+    <PopupSavedGroups v-model="savedGroupsVisible" />
     <FancyPopup v-model="levelPropertiesPopupVisible" title="Level Properties" class="level-properties-popup">
       <div class="level-properties">
         <div class="property-row">

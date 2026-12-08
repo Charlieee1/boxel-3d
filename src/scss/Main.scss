@@ -2051,8 +2051,8 @@
         }
 
         &.hovered {
-          background-color: var(--theme-accent-color, #EB2B6D);
           .icon-mask { background-color: var(--theme-editor-icon-selected-color, #ffffff); }
+          span { color: var(--theme-editor-icon-selected-color, #ffffff); }
         }
 
         // In-flow (not absolutely positioned) above the span label, matching the old <img max-width:40%> layout
@@ -2353,6 +2353,97 @@
     }
 
     .empty { opacity: 0.6; }
+  }
+
+  // Saved groups grid (Ctrl+Alt+V): scrolling thumbnails, click pastes, drag reorders
+  .fancy-popup.saved-groups-popup .content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35em;
+
+    .saved-groups {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-auto-rows: max-content;
+      gap: 0.35em;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .tile {
+      aspect-ratio: 1;
+      cursor: pointer;
+      position: relative;
+
+      &.drop-target { outline: 0.1em dashed var(--theme-popup-text-color, #ffffff); }
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        pointer-events: none;
+      }
+
+      // Edit/delete buttons sized like the editor's icon buttons, at the popup's small text scale
+      .actions {
+        display: flex;
+        font-size: 0.5em;
+        position: absolute;
+        right: 0.35em; // Icons sit the tile's 0.35em padding in, the button padding covers the rest
+        top: 0.35em;
+
+        a {
+          border-radius: 0.5em;
+          box-sizing: content-box; // Padding grows the background around the icon
+          padding: 0.35em;
+          position: relative;
+          width: var(--theme-editor-icon-size, 1.5em);
+          height: var(--theme-editor-icon-size, 1.5em);
+
+          &:hover { background-color: var(--theme-accent-color, #EB2B6D); }
+        }
+
+        .icon-mask {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          font-size: inherit; // The tile's label size and spacing would resize it and push it off centre
+          margin: 0;
+          width: var(--theme-editor-icon-size, 1.5em);
+          height: var(--theme-editor-icon-size, 1.5em);
+          max-width: none;
+          max-height: none;
+          background-color: var(--theme-editor-icon-deselected-color, #999999);
+        }
+      }
+
+      &:hover .actions .icon-mask { background-color: var(--theme-editor-icon-selected-color, #ffffff); }
+    }
+
+    .empty {
+      color: var(--theme-popup-text-color, #ffffff);
+      font-family: 'Comfortaa-Bold';
+      font-size: 0.6em;
+      margin: auto;
+      opacity: 0.6;
+    }
+
+    .delete-all {
+      align-self: center;
+      background-color: var(--theme-popup-bg, rgba(#000000, 0.35));
+      border: none;
+      border-radius: 0.75em;
+      box-shadow: 0em 0.25em 0em rgba(#000000, 0.15);
+      color: var(--theme-popup-text-color, #ffffff);
+      cursor: pointer;
+      font-family: 'Comfortaa-Bold';
+      font-size: 0.5em;
+      padding: 0.5em 1em;
+
+      &:hover { background-color: var(--theme-accent-color, #EB2B6D); }
+    }
   }
 
   /* Animation classes */

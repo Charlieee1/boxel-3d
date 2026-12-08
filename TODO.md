@@ -1,12 +1,6 @@
 # Bugs
 
 # Level editor improvements
-- Saved object groups
-  ctrl+shift+c/v
-  for paste, opens translucent grid of screenshots
-  can drag and re-order copied groups
-  can edit copied groups as individual levels
-  can delete copied groups (one or all)
 - Object groups
   command palette group/ungroup
   stored as recursive object
