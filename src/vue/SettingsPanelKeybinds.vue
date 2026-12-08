@@ -10,9 +10,13 @@
   const SECTIONS = ['gameplay', 'menu', 'editor'];
   const waiting = ref(null); // { id, slot } while a button waits for a new key
   let pendingModifier = null; // A modifier pressed alone while waiting, bound on release unless another key follows
+  const search = ref('');
 
+  // Actions in a section whose label contains the search text
   function getActions(section) {
-    return keybinds.KEYBIND_ACTIONS.filter(action => action.section === section);
+    var query = search.value.trim().toLowerCase();
+    return keybinds.KEYBIND_ACTIONS.filter(action => action.section === section
+      && (action.settingsLabel || action.label).toLowerCase().includes(query));
   }
 
   function getBinding(id, slot) {
@@ -118,24 +122,27 @@
         {{ i18n.t('settings.keybinds.reset') }}
       </button>
     </div>
+    <input type="text" class="keybind-search" v-model="search" :placeholder="`${ i18n.t('popup.text.search') }...`" autocomplete="off">
     <template v-for="section in SECTIONS" :key="section">
-      <p>{{ i18n.t('settings.keybinds.' + section) }}</p>
-      <div class="group">
-        <div class="option keybind-row" v-for="action in getActions(section)" :key="action.id">
-          <label>
-            <span v-if="getWarning(action)" class="material-symbols-rounded keybind-warning" :data-title="getWarning(action)">warning</span>
-            <span>{{ action.settingsLabel || action.label }}</span>
-          </label>
-          <button
-            v-for="slot in [0, 1]"
-            :key="slot"
-            class="keybind-button"
-            :class="{ waiting: isWaiting(action.id, slot), empty: getBinding(action.id, slot) == null }"
-            @click="startWaiting(action.id, slot)"
-            @contextmenu.prevent="clearBinding(action.id, slot)"
-          >{{ isWaiting(action.id, slot) ? i18n.t('settings.keybinds.press_key') : (keybinds.formatBinding(getBinding(action.id, slot)) || i18n.t('settings.keybinds.none')) }}</button>
+      <template v-if="getActions(section).length > 0">
+        <p>{{ i18n.t('settings.keybinds.' + section) }}</p>
+        <div class="group">
+          <div class="option keybind-row" v-for="action in getActions(section)" :key="action.id">
+            <label>
+              <span v-if="getWarning(action)" class="material-symbols-rounded keybind-warning" :data-title="getWarning(action)">warning</span>
+              <span>{{ action.settingsLabel || action.label }}</span>
+            </label>
+            <button
+              v-for="slot in [0, 1]"
+              :key="slot"
+              class="keybind-button"
+              :class="{ waiting: isWaiting(action.id, slot), empty: getBinding(action.id, slot) == null }"
+              @click="startWaiting(action.id, slot)"
+              @contextmenu.prevent="clearBinding(action.id, slot)"
+            >{{ isWaiting(action.id, slot) ? i18n.t('settings.keybinds.press_key') : (keybinds.formatBinding(getBinding(action.id, slot)) || i18n.t('settings.keybinds.none')) }}</button>
+          </div>
         </div>
-      </div>
+      </template>
     </template>
   </div>
 </template>

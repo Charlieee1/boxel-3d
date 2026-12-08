@@ -866,6 +866,13 @@
             flex-wrap: wrap;
           }
 
+          // Keybinds tab search box, lined up with the groups' right edge
+          .keybind-search {
+            box-sizing: border-box;
+            flex-shrink: 0;
+            width: calc(100% - 0.4em);
+          }
+
           // Keybinds tab: action label, then its two fixed-width key buttons
           .keybind-row {
             gap: 0.5em;
