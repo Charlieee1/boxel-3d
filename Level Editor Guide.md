@@ -77,7 +77,7 @@ Select a block → pick a tool → drag the gizmo.
 | Key | Tool | Drag result |
 |---|---|---|
 | **T** or **G** | Move | Moves the block |
-| **S** | Scale | Resizes the block |
+| **S** | Scale | Resizes the block. Press **S** again to cycle the scale lock (below) |
 | **R** | Rotate | Rotates the block. Press **R** again to show/hide the X/Y axes |
 | **F** | Putty | Drag an end point to stretch and turn the block, or drag its line to move it. Hold **Shift** while dragging an end to keep the angle and only change the length |
 | Hold **Q** | Drag-move | Grab any block under the cursor and slide it, no selection needed |
@@ -88,6 +88,13 @@ Select a block → pick a tool → drag the gizmo.
 - **Flip:** press **B** → overlay shows *Flip (Pending)* → press **B** (flip vertical: upside down) or **N** (flip horizontal: mirrored left-right). Any other key cancels the flip.
 - **Intangible:** **K** → turns **Intangible** on/off for the selected block (section 9).
 - **Exact position:** with a block selected, type `X, Y, Z` into the coordinates box → Enter.
+
+### Scale lock
+1. Pick the Scale tool (**S**).
+2. Press **S** again → cycles *Scale (Unlocked)* → *Scale (Locked XY)* → *Scale (Locked XYZ)*. The overlay shows the current state whenever the Scale tool is active and no other editor action is running.
+3. With a lock on, dragging one axis of the gizmo, or scaling with the arrow keys, scales all the locked axes by the same factor, relative to the size when the drag or arrow press started.
+
+The lock for single blocks is one editor-wide setting: it stays the same across selections until you cycle it. A multiselection's lock starts *Unlocked* each time it's selected (section 6).
 
 ### Custom rotation pivot
 1. Select a block (or a multiselection).
@@ -147,7 +154,7 @@ The pencil button is hidden while editing a group, so groups can't be opened fro
 
 | Key | Result |
 |---|---|
-| **Ctrl+Z** / **Ctrl+Shift+Z** | Undo / redo. Ignored while a mode (Multiselect's Box Select, fast build, etc.) is active. Finish it with **C** or cancel it with **V** first. With a multiselection selected, it's deselected first (its changes are kept), then the undo/redo happens |
+| **Ctrl+Z** / **Ctrl+Shift+Z** | Undo / redo. Ignored while a mode (Multiselect's Box Select, etc.) is active, except Fast/Thin/Draw Build, where both work (section 6). Finish it with **C** or cancel it with **V** first. With a multiselection selected, it's deselected first (its changes are kept), then the undo/redo happens |
 | **Ctrl+S** or save icon | Save. The camera and zoom stay where they are, and blocks aren't reset (during a playtest, their start positions are saved). A selected multiselection keeps its changes |
 | **Esc** or **E** | Exit the editor (asks to save if you have unsaved changes) |
 | Eye icon | Save Screenshot: downloads a 1280×720 image of the current view |
@@ -189,6 +196,7 @@ Only one of these can be active at a time. The top-right overlay shows which one
 1. **P** → a translucent popup opens with a search bar and a list of commands (alphabetical when the search is empty).
 2. Type to filter → the closest matches move to the top. Case doesn't matter, and small typos (e.g. *tihn*) are still found.
 3. **↑ / ↓** → move the highlight. **Enter** (or click) → run the highlighted command. **Esc** or clicking outside → close.
+4. Hover a command → a short description of what it does appears.
 
 Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Arrow Keys Fine Control, Grid and Debug Mode have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
 
@@ -217,7 +225,7 @@ Edits several blocks as one.
 3. Release → the boxed blocks become a multiselection and are selected straight away, ready for the gizmo (overlay: *Multiselect · Transform*). A solid white outline surrounds the whole box, and each block in it keeps its faint outline. Pressing **C** during the drag finishes the same way, as long as something is boxed. A box that touches nothing keeps Box Select going.
 4. Edit the multiselection:
    - **T/G**, **S**, **R**: move, scale, rotate the whole multiselection.
-   - **S** again while scaling: cycles *Scale (Unlocked)* → *Locked XY* → *Locked XYZ*.
+   - **S** again while scaling: cycles *Scale (Unlocked)* → *Locked XY* → *Locked XYZ* (see [Scale lock](#scale-lock)). Starts *Unlocked* each time a multiselection is selected.
    - Hold **Q** and drag: slides the whole multiselection.
    - Arrow keys: edit it with the active tool (section 3).
    - **D**: duplicates it; the copies become the new multiselection and are selected.
@@ -237,9 +245,11 @@ Edits several blocks as one.
 **Ctrl+click** (**Cmd+click** on Mac) a block:
 - With a multiselection selected → adds the block, or removes it if it's already in.
 - With a single block selected → makes a multiselection of both.
-- With nothing selected → starts a multiselection with just that block.
+- With nothing selected → selects that block (Ctrl+click more blocks to build a multiselection).
 
 Ctrl+clicking empty space does nothing.
+
+A selection of only one member (from Box Select, Ctrl+click, etc.) is that member: a single stored group is selected as the group, and a single block is selected as a plain block with its normal gizmo, not as a multiselection. E.g. Ctrl+clicking blocks out of a multiselection until one remains leaves that block selected normally.
 
 While a multiselection is selected, clicking one of its blocks keeps the whole multiselection selected. Its blocks can't be selected on their own until you deselect it (or **Alt+click** a block inside a stored group, below).
 
@@ -258,6 +268,7 @@ Groups are saved in the level file and come back when it's opened in the editor.
 
 - **Selecting:** clicking a grouped block selects its outermost group as a multiselection (move, rotate, scale, duplicate, delete it as usual). Box Select also picks the whole outermost group; Ctrl+click follows the rules above. Selecting exactly one group selects that group itself.
 - **Alt+click** selects just that block (the only way to select a single block inside a group). Editing a block keeps it in its group; deleting it removes it from the group, and empty groups disappear.
+- **One-member groups collapse:** a group left with one member (e.g. after deleting, erasing or cutting out a block, or grouping one of its members elsewhere) dissolves straight away, and that member takes its place (inside the group around it, or as a top-level block/group). One-member groups loaded from level files, undo/redo history or Saved Groups collapse too.
 - **Q** drag-move on a grouped block drags its whole outermost group. While playtesting, **Q** drags the single block.
 - **Erase** (Erase tool, right-click) on a grouped block erases its whole outermost group.
 - **D** on a selection containing groups copies the grouping. Changing a grouped block's type, or cutting it out, keeps the block/pieces in the group. Undo/redo restores groups.
@@ -290,13 +301,17 @@ Groups are saved in the level file and come back when it's opened in the editor.
 3. Release → the stroke is placed as one undo step. Repeat for more strips.
 4. **V**, or running *Toggle Fast Build: Draw* from the palette again → Draw Build turns off (a stroke in progress is discarded).
 
+**Ctrl+Z** in Fast, Thin or Draw Build undoes the latest block addition and the mode stays on: a block or stroke still in progress is discarded first, otherwise the last placed block (or stroke) is undone. **Ctrl+Shift+Z** redoes it (a block or stroke in progress is discarded first).
+
 **Settings → Level Editor → Draw Build Density** sets how many mouse moves pass between strip points (higher = fewer, longer strips).
+
+With **Centre Snap** on, Thin and Draw Build place strips by their end-centres, ready for Chain (section 7).
 
 ### Chain (palette)
 Makes a row of blocks sag into a hanging shape (like a rope bridge), then freezes it.
-1. Line blocks up end to end (use **Centre Snap**, below).
+1. Line blocks up end to end (use **Centre Snap**, below), or lay them with Thin/Draw Build in Centre Snap.
 2. **P** → *Chain* → drag a box around the blocks.
-3. Release → *Mark Anchors*: all boxed blocks turn cyan. Click a block to toggle it as an orange **anchor** (stays fixed). **Ctrl+click** a block to add it to or remove it from the chain.
+3. Release → *Mark Anchors*: the boxed blocks keep their faint white outlines. Click a block to toggle it as an **anchor** (stays fixed); anchors turn white (cyan if the block is already white), the other blocks keep their own colour. **Ctrl+click** a block to add it to or remove it from the chain.
 4. **C** (needs 2+ blocks) → *Loading…* → the blocks settle under gravity and are frozen in place as normal static blocks. Or **V** → cancels.
 
 Only blocks whose ends touch exactly are linked. Tilted blocks (X/Y rotation) can't be linked.
@@ -324,6 +339,10 @@ These stay on until pressed (or run) again, and work alongside everything else.
 | **,** | *Vertex Snap* / *Centre Snap* | Cycles Off → Vertex Snap → Centre Snap → Off. Placed and dragged blocks snap to other blocks' corners (Vertex) or end-centres (Centre) instead of the grid |
 
 **End-centres:** a block that's more than twice as long as it is wide has an end-centre near each end. Other blocks use their middle. Centre Snap is how you line blocks up end to end for Chain.
+
+**Thin/Draw Build in Centre Snap:** where you press and where you drag to become the strip's end-centres, not its end faces, so each end of the strip sticks out half its thickness past them. Both points snap to other blocks' end-centres (the same points Chain links). Draw Build strokes therefore overlap by one thickness at each joint with their end-centres meeting, so a drawn stroke can be chained straight away. With Vertex Snap or no snap, the strip's ends are its end faces.
+
+**Putty in Centre Snap:** dragging one end point snaps that end's end-centre (half the block's width in from the end point) to other blocks' end-centres, the same points Chain links, so the end point itself lands half a width past the matched point. The other end's end-centre stays exactly where it was (its end point swings around it), so a chain joint there stays linked; this also applies to moving an end point with the arrow keys. Dragging the whole line already matches end-centres. Putty along Z and Vertex Snap work as before.
 
 **Editor Snap** (grid size) and **Show Grid** are in **Settings → Level Editor**.
 
@@ -404,7 +423,7 @@ A textbox applies when you press **Enter** or leave it, and only changes that on
 | Shift+click | Copy selected block's colour onto the clicked block |
 | Ctrl+click (Cmd+click on Mac) | Add/remove a block from the multiselection, or start one (section 6). Chain *Mark Anchors*: add/remove a block from the chain |
 | **T** / **G** | Move tool |
-| **S** | Scale tool (multiselection: press again to cycle scale lock) |
+| **S** | Scale tool (press again to cycle scale lock: Unlocked → Locked XY → Locked XYZ; section 3) |
 | **R** | Rotate tool (press again to show/hide X/Y axes) |
 | **F** | Putty tool |
 | **Shift** (held) | Putty: keep angle while stretching. **Shift** (either) with the Move gizmo: duplicate while dragging |

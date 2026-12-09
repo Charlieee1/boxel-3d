@@ -19,6 +19,9 @@ v2.9.4-m1.4.0
 - Added saved object groups
 - Added object groups
 - Fixed fast build bug
+- Fixed centre snap bugs
+- Fixed chain bug
+- Added descriptions for level editor commands
 
 v2.9.4-m1.3.1
 - Fixed level caching

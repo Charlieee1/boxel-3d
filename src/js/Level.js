@@ -452,7 +452,7 @@ class Level extends Group {
     this.removeFromGroup(group);
   }
 
-  // Takes a block or group out of the group holding it, groups left empty go too
+  // Takes a block or group out of the group holding it, groups left empty go too and groups left with one member collapse into it
   removeFromGroup(member) {
     var parent = member.parentGroup;
     if (parent == null) {
@@ -462,6 +462,20 @@ class Level extends Group {
     }
     parent.removeMember(member);
     if (parent.members.length === 0) this.removeFromGroup(parent);
+    else if (parent.members.length === 1) this.collapseGroup(parent);
+  }
+
+  // A group of one member dissolves, the member takes its place
+  collapseGroup(group) {
+    var member = group.members[0];
+    var outer = group.parentGroup;
+    group.removeMember(member);
+    if (outer != null) outer.replaceMember(group, member);
+    else {
+      var index = this.groups.indexOf(group);
+      if (index >= 0 && member.isStoredGroup) this.groups[index] = member;
+      else if (index >= 0) this.groups.splice(index, 1);
+    }
   }
 
   clearGroups() {
@@ -551,12 +565,15 @@ class Level extends Group {
       var group = new Multiselection(true);
       members.forEach(member => {
         var child = Array.isArray(member) ? build(member) : objects[member];
-        if (child == null || child === app.player || child.members?.length === 0) return;
+        if (child == null || child === app.player) return;
         group.addMember(child);
       });
-      return group;
+      if (group.members.length !== 1) return group.members.length > 0 ? group : null;
+      var only = group.members[0]; // A group of one is just its member
+      group.removeMember(only);
+      return only;
     };
-    (tree || []).map(build).forEach(group => { if (group.members.length > 0) this.groups.push(group); });
+    (tree || []).map(build).forEach(group => { if (group?.isStoredGroup) this.groups.push(group); });
     this.orderGroupedBlocks();
   }
 

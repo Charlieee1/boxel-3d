@@ -50,9 +50,9 @@
     editorRedo: () => app.levelEditor.redo(),
     editorMoveTool: () => setTransformMode({ detail: 'translate' }),
     editorScaleTool: () => {
-      // Pressed again in multiselect transform: cycles the scale lock instead
-      if (app.levelEditor.isMultiselectTransform() && app.levelEditor.selectedMode === 'scale') {
-        app.levelEditor.cycleMultiselectScaleMode();
+      // Pressed again in scale mode: cycles the scale lock instead
+      if (app.levelEditor.selectedMode === 'scale' && app.levelEditor.getScaleMode() != null) {
+        app.levelEditor.cycleScaleMode();
         updateScaleLockRow();
       }
       else setTransformMode({ detail: 'scale' });
@@ -148,6 +148,7 @@
   const PALETTE_COMMANDS = keybinds.KEYBIND_ACTIONS.filter(action => action.palette).map(action => ({
     label: action.label,
     shorthand: action.shorthand,
+    description: action.description,
     action: () => EDITOR_ACTIONS[action.id]()
   }));
 
@@ -226,7 +227,7 @@
     'multiselect': { marquee: 'Box Select', transform: 'Transform', anchor: 'Mark Anchors' }
   };
 
-  // Third row shown during multiselect transform + scale mode, reflecting the current scale-lock cycle
+  // Row shown in scale mode (single blocks or multiselect transform), reflecting the current scale-lock cycle
   const SCALE_LOCK_LABELS = {
     'free': 'Scale (Unlocked)',
     'xy-locked': 'Scale (Locked XY)',
@@ -302,8 +303,8 @@
       currentScaleLockLabel = null;
       scaleLockRowActive = false;
     }
-    if (app.levelEditor.isMultiselectTransform() && selectedMode.value === 'scale') {
-      var mode = app.levelEditor.exclusiveAction?.scaleMode || 'free';
+    var mode = app.levelEditor.getScaleMode();
+    if (mode != null && selectedMode.value === 'scale') {
       currentScaleLockLabel = SCALE_LOCK_LABELS[mode];
       addRow(currentScaleLockLabel);
       scaleLockRowActive = true;
@@ -311,6 +312,7 @@
   }
 
   function onLevelEditorActionStarted(e) {
+    updateScaleLockRow(); // Single-block scale lock is off during actions
     if (e.detail.name === 'select-block-type') blockTypePickerVisible.value = true;
     // "P" chain reuses the 'multiselect' action name/staging (purpose 'chain') - show "Chain" instead of "Multiselect".
     const label = (e.detail.name === 'multiselect' && e.detail.purpose === 'chain') ? 'Chain' : EXCLUSIVE_ACTION_LABELS[e.detail.name];
@@ -326,7 +328,7 @@
       hoveredBlockType.value = null;
       pickerCursor = null;
     }
-    if (!EXCLUSIVE_ACTION_LABELS[e.detail.name]) return;
+    if (!EXCLUSIVE_ACTION_LABELS[e.detail.name]) return updateScaleLockRow();
     if (scaleLockRowActive) {
       removeRowByText(currentScaleLockLabel);
       currentScaleLockLabel = null;
@@ -342,6 +344,7 @@
       removeRowByText(currentActionLabel);
       currentActionLabel = null;
     }
+    updateScaleLockRow(); // Back to the single-block scale lock
   }
 
   // Switching between a level and a saved group: the next play starts a fresh run

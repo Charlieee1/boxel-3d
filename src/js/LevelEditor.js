@@ -1,4 +1,4 @@
-import { Euler, Matrix4, Mesh, MeshBasicMaterial, Object3D, Plane, Quaternion, Raycaster, SphereGeometry, Spherical, Vector2, Vector3 } from 'three';
+import { Color, Euler, Matrix4, Mesh, MeshBasicMaterial, Object3D, Plane, Quaternion, Raycaster, SphereGeometry, Spherical, Vector2, Vector3 } from 'three';
 import { Body, Composite, Engine, World } from 'matter-js';
 import { PuttyControls } from './PuttyControls';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls';
@@ -109,6 +109,9 @@ class LevelEditor {
     // ",": cycles vertex/end snapping mode ('normal' -> 'vertex' -> 'centre' -> 'normal'), overrides plain grid snap while not 'normal' (see keybinds.md).
     this.snapMode = 'normal';
 
+    // Scale lock for single blocks, cycled by S in scale mode ('free' | 'xy-locked' | 'xyz-locked')
+    this.blockScaleMode = 'free';
+
     // Snap 0 arrow keys: held directions glide the target until released (see holdFreeNudge)
     this.freeNudge = { held: {}, active: false, edit: null, moved: false, carry: 0 };
     this.freeNudgeLoop = null; // Its app.interval loop index, added on first use so it never becomes the base loop
@@ -137,10 +140,11 @@ class LevelEditor {
     this.applyControlsModeState();
 
     // Putty constrols events
-    this.controlsPutty.addEventListener('dragstart', () => { this.controlsOrbit.enabled = false; this.puttyDragging = true; this.beginHoverDrag(); this.saveSelectedObject(); });
+    this.controlsPutty.addEventListener('dragstart', () => { this.controlsOrbit.enabled = false; this.puttyDragging = true; this.beginHoverDrag(); this.saveSelectedObject(); this.puttyPivot = this.getPuttyPivot(this.controlsPutty.activePoint); });
     this.controlsPutty.addEventListener('dragend', () => {
       this.controlsOrbit.enabled = true;
       this.puttyDragging = false;
+      this.puttyPivot = null;
       // Putty is a non-rotate transform - an actual drag clears the custom pivot (see keybinds.md "." details).
       if (this.controlsPutty.moved) this.clearCustomPivot();
       // During a group transform the attached object is the control block, not a real object - skip body-sync/save.
@@ -182,6 +186,7 @@ class LevelEditor {
       else if (this.snapMode !== 'normal' && this.selectedMode === 'translate' && app.selectedObject) this.applyVertexSnapToSelection();
       // Same, for a scale drag - corrects scale (not position) since scale is symmetric about the object center.
       else if (this.snapMode !== 'normal' && this.selectedMode === 'scale' && app.selectedObject) this.applyVertexSnapToScale(app.selectedObject);
+      if (this.selectedMode === 'scale') this.applyBlockScaleLock(this.controlsTransform.object);
       if (app.selectedObject) app.selectedObject.updateHelper(); // Hitbox follows the drag in real time
       window.dispatchEvent(new CustomEvent('objectChange', { detail: app.selectedObject }));
     });
@@ -589,9 +594,14 @@ class LevelEditor {
   thinStripEnd(origin, raw, exclude) {
     var endX, endY;
 
-    if (this.snapMode !== 'normal') {
+    if (this.snapMode === 'centre') {
+      // The far end is the strip's end-centre (see setThinStrip), so it snaps onto end-centres like chain links them
+      var near = this.snapToNearestVertex({ x: raw.x, y: raw.y, z: this.currentZ }, exclude, true);
+      return near ? { x: near.x, y: near.y } : { x: raw.x, y: raw.y };
+    }
+    if (this.snapMode === 'vertex') {
       // Vertex-snap fully replaces grid-snap here: start from the raw endpoint, then type-match the strip's
-      // own far end (the end actually being dragged) against other blocks' vertices/end-centres.
+      // own far end (the end actually being dragged) against other blocks' vertices.
       endX = raw.x;
       endY = raw.y;
       var delta = this.closestTypedFarEndSnap(origin.x, origin.y, endX, endY, this.currentZ, app.storage.readSettings().levelEditor.thinBuildThickness, exclude);
@@ -609,20 +619,18 @@ class LevelEditor {
     return this.snapMode !== 'normal' ? 0.001 : (app.mouse.snap || 0.001);
   }
 
-  // Shapes `block` into a 1-block-wide strip from `origin` to `end` at the current Z.
+  // Shapes `block` into a thin strip from `origin` to `end` at the current Z; under centre snap they are its end-centres, so strips sharing a point link as a chain
   setThinStrip(block, origin, end) {
-    var endX = end.x;
-    var endY = end.y;
-    var length = Math.hypot(endX - origin.x, endY - origin.y);
-    var angle = Math.atan2(endY - origin.y, endX - origin.x);
-    length = Math.max(length, this.getMinBuildSize());
-    endX = origin.x + Math.cos(angle) * length;
-    endY = origin.y + Math.sin(angle) * length;
+    var width = app.storage.readSettings().levelEditor.thinBuildThickness;
+    var span = Math.hypot(end.x - origin.x, end.y - origin.y);
+    var angle = Math.atan2(end.y - origin.y, end.x - origin.x);
+    span = Math.max(span, this.getMinBuildSize());
+    var length = this.snapMode === 'centre' ? span + width : span; // Each end reaches half a width past its end-centre
 
     app.level.setObjectProperties(block, {
-      position: { x: 0.5 * (origin.x + endX), y: 0.5 * (origin.y + endY), z: this.currentZ },
+      position: { x: origin.x + 0.5 * Math.cos(angle) * span, y: origin.y + 0.5 * Math.sin(angle) * span, z: this.currentZ },
       rotation: { x: 0, y: 0, z: angle },
-      scale: { x: length, y: app.storage.readSettings().levelEditor.thinBuildThickness, z: app.BOX_SIZE }
+      scale: { x: length, y: width, z: app.BOX_SIZE }
     });
 
     block.updateMatrixWorld();
@@ -769,8 +777,7 @@ class LevelEditor {
       this.enterChainAnchorStage();
       return;
     }
-    var members = action.group.members;
-    this.enterMultiselectTransform(members.length === 1 && members[0].isStoredGroup ? members[0] : action.group); // Boxing one group selects the group itself
+    this.enterMultiselectTransform(action.group); // Boxing one group or block selects it itself
   }
 
   // Selects a multiselection for transforming, as if it had just been box selected
@@ -968,8 +975,6 @@ class LevelEditor {
       while (picked.parentGroup != null && picked.parentGroup.getBlocks().some(block => selected.has(block)) == false) picked = picked.parentGroup;
       group.addMember(picked);
     }
-    if (group.members.length === 1 && group.members[0].isStoredGroup) group = group.members[0]; // A selection of one group is the group
-
     app.level.deselectLevel();
     this.detachControls();
     this.clearCustomPivot(); // switching selection clears any custom pivot
@@ -1013,6 +1018,11 @@ class LevelEditor {
 
   enterMultiselectTransform(group) {
     var action = this.exclusiveAction;
+    if (group.isStoredGroup !== true && group.members.length === 1) { // A selection of one member is that member
+      var only = group.members[0];
+      if (only.isStoredGroup) group = only;
+      else return this.selectSingleBlock(only);
+    }
     var blocks = group.getBlocks();
     if (blocks.length === 0) return; // nothing captured: stay put
 
@@ -1054,6 +1064,15 @@ class LevelEditor {
 
     window.dispatchEvent(new CustomEvent('setSelectedObject', { detail: group }));
     this.updateRender();
+  }
+
+  // Ends the multiselect and selects one block on its own
+  selectSingleBlock(block) {
+    this.confirmMultiselectTransform();
+    app.selectedObject = block;
+    block.select(true);
+    this.attachControls(block);
+    window.dispatchEvent(new CustomEvent('setSelectedObject', { detail: block }));
   }
 
   // Bounding box of blocks, centred on the custom pivot if one is set
@@ -1100,27 +1119,9 @@ class LevelEditor {
     if (ctrl == null) return;
     var box = action.groupBox;
 
-    var factorX = ctrl.scale.x / box.boxX;
-    var factorY = ctrl.scale.y / box.boxY;
-    var factorZ = ctrl.scale.z / box.boxZ;
-
-    // Apply scale mode constraints
     var scaleMode = action.scaleMode || 'free';
-    if (scaleMode === 'xy-locked') {
-      // Propagate whichever of X/Y is actually being dragged (furthest from 1) to the other, don't average them
-      var xyFactor = Math.abs(factorX - 1) >= Math.abs(factorY - 1) ? factorX : factorY;
-      factorX = xyFactor;
-      factorY = xyFactor;
-    }
-    else if (scaleMode === 'xyz-locked') {
-      // Propagate whichever axis is actually being dragged (furthest from 1) to the other two, don't average them
-      var driveAxis = Math.abs(factorX - 1) >= Math.abs(factorY - 1) ? 'x' : 'y';
-      if (Math.abs(factorZ - 1) > Math.abs(driveAxis === 'x' ? factorX - 1 : factorY - 1)) driveAxis = 'z';
-      var allFactor = driveAxis === 'x' ? factorX : (driveAxis === 'y' ? factorY : factorZ);
-      factorX = allFactor;
-      factorY = allFactor;
-      factorZ = allFactor;
-    }
+    var factors = this.lockScaleFactors({ x: ctrl.scale.x / box.boxX, y: ctrl.scale.y / box.boxY, z: ctrl.scale.z / box.boxZ }, scaleMode);
+    var factorX = factors.x, factorY = factors.y, factorZ = factors.z;
 
     // Keep the selection box's own displayed scale in sync with the locked factors, not just the raw drag.
     if (scaleMode !== 'free') {
@@ -1206,13 +1207,47 @@ class LevelEditor {
     if (idx != null) this.truncateHistory(idx); // back to the pre-transform state
   }
 
-  cycleMultiselectScaleMode() {
-    var action = this.exclusiveAction;
-    if (this.isMultiselectTransform() == false) return;
+  // Scale lock in use: the multiselection's, a single block's, or null during other actions
+  getScaleMode() {
+    if (this.isMultiselectTransform()) return this.exclusiveAction.scaleMode || 'free';
+    return this.exclusiveAction == null ? this.blockScaleMode : null;
+  }
+
+  // S again in scale mode: cycles the scale lock of the multiselection or of single blocks
+  cycleScaleMode() {
+    var mode = this.getScaleMode();
+    if (mode == null) return;
     var modes = ['free', 'xy-locked', 'xyz-locked'];
-    var currentIndex = modes.indexOf(action.scaleMode || 'free');
-    action.scaleMode = modes[(currentIndex + 1) % modes.length];
-    this.updateGroupTransform();
+    var next = modes[(modes.indexOf(mode) + 1) % modes.length];
+    if (this.isMultiselectTransform()) {
+      this.exclusiveAction.scaleMode = next;
+      this.updateGroupTransform();
+    }
+    else this.blockScaleMode = next;
+  }
+
+  // Scale factors under a lock: the dragged axis (furthest from 1) drives the locked ones, they aren't averaged
+  lockScaleFactors(factors, mode) {
+    var { x, y, z } = factors;
+    if (mode === 'xy-locked') {
+      var xy = Math.abs(x - 1) >= Math.abs(y - 1) ? x : y;
+      return { x: xy, y: xy, z };
+    }
+    if (mode === 'xyz-locked') {
+      var drive = Math.abs(x - 1) >= Math.abs(y - 1) ? x : y;
+      if (Math.abs(z - 1) > Math.abs(drive - 1)) drive = z;
+      return { x: drive, y: drive, z: drive };
+    }
+    return { x, y, z };
+  }
+
+  // Applies the single-block scale lock to a scale drag or arrow step, relative to the size at its start
+  applyBlockScaleLock(object) {
+    var start = object?.scale0;
+    if (this.blockScaleMode === 'free' || this.exclusiveAction != null || start == null || object.isMultiselection) return;
+    var factors = this.lockScaleFactors({ x: object.scale.x / start.x, y: object.scale.y / start.y, z: object.scale.z / start.z }, this.blockScaleMode);
+    object.scale.set(start.x * factors.x, start.y * factors.y, start.z * factors.z);
+    object.updateMatrixWorld();
   }
 
   deleteMultiselectGroup() {
@@ -1346,12 +1381,10 @@ class LevelEditor {
     return best;
   }
 
-  // Type-restricted snap for the FAR end of an in-progress thin-build strip, restricted to the current
-  // `this.snapMode`: only far vertices are computed/compared in 'vertex' mode, only the far centre in 'centre'
-  // mode (never both). Builds a virtual block descriptor for what the strip would look like at the given
-  // origin/end, considers only its far-end vertices/centre (local x > 0 - the end actually being dragged, not
-  // the fixed origin end), and returns the world-space delta needed to align the closest same-type match, or
-  // null if none in range.
+  // Vertex snap for the FAR end of an in-progress thin-build strip (centre snap is handled in thinStripEnd).
+  // Builds a virtual block descriptor for what the strip would look like at the given origin/end, considers
+  // only its far-end vertices (local x > 0 - the end actually being dragged, not the fixed origin end), and
+  // returns the world-space delta needed to align the closest vertex match, or null if none in range.
   closestTypedFarEndSnap(originX, originY, endX, endY, z, width, exclude) {
     var length = Math.hypot(endX - originX, endY - originY);
     var angle = Math.atan2(endY - originY, endX - originX);
@@ -1362,11 +1395,8 @@ class LevelEditor {
       scale: { x: length, y: width, z: width },
       rotation: new Euler(0, 0, angle, 'XYZ')
     };
-    var matchVertices = this.snapMode === 'vertex';
-    var matchCentres = this.snapMode === 'centre';
     var vPoints = app.util.getBlockEndPoints(virtual);
-    var farVertices = matchVertices ? vPoints.vertices.filter((p, i) => vPoints.localVertices[i].x > 0) : [];
-    var farCentres = matchCentres ? vPoints.endCentres.filter((p, i) => vPoints.localEndCentres[i].x > 0) : [];
+    var farVertices = vPoints.vertices.filter((p, i) => vPoints.localVertices[i].x > 0);
 
     var tolerance = app.BOX_SIZE * 0.5;
     var best = null, bestDist = tolerance;
@@ -1375,22 +1405,11 @@ class LevelEditor {
       var other = children[i];
       if (other.isCube !== true || other === app.player || other === exclude) continue;
 
-      if (matchVertices) {
-        var points = app.util.getBlockEndPoints(other);
-        for (var v = 0; v < farVertices.length; v++) {
-          for (var t = 0; t < points.vertices.length; t++) {
-            var d = farVertices[v].distanceTo(points.vertices[t]);
-            if (d < bestDist) { bestDist = d; best = points.vertices[t].clone().sub(farVertices[v]); }
-          }
-        }
-      }
-      if (matchCentres) {
-        var otherEnds = app.util.getBlockEndCandidates(other);
-        for (var c = 0; c < farCentres.length; c++) {
-          for (var t2 = 0; t2 < otherEnds.points.length; t2++) {
-            var d2 = farCentres[c].distanceTo(otherEnds.points[t2]);
-            if (d2 < bestDist) { bestDist = d2; best = otherEnds.points[t2].clone().sub(farCentres[c]); }
-          }
+      var points = app.util.getBlockEndPoints(other);
+      for (var v = 0; v < farVertices.length; v++) {
+        for (var t = 0; t < points.vertices.length; t++) {
+          var d = farVertices[v].distanceTo(points.vertices[t]);
+          if (d < bestDist) { bestDist = d; best = points.vertices[t].clone().sub(farVertices[v]); }
         }
       }
     }
@@ -1450,14 +1469,50 @@ class LevelEditor {
 
     var world = new Vector3();
     pointObj.getWorldPosition(world);
+    if (this.puttyPivot != null) return this.alignPuttyToPivot(pointObj, world, this.puttyPivot, true);
     var near = this.snapToNearestVertex(world, obj);
     if (near == null) return;
-
-    var local = new Vector3(near.x, near.y, near.z);
-    pointObj.parent.worldToLocal(local);
-    pointObj.position.copy(local);
+    this.placePuttyPoint(pointObj, near);
     putty.updateLineFromPoints();
     putty.updateObjectFromPoints();
+  }
+
+  // Centre snap, one putty point moving: the other end's end-centre (half a width in from its point), so its chain joint can stay put; null otherwise
+  getPuttyPivot(pointObj) {
+    var putty = this.controlsPutty;
+    if (this.snapMode !== 'centre' || pointObj == null || pointObj.isLine || putty.object == null || putty.getAxisSettings().scaleKey === 'z') return null;
+    var fixed = (pointObj === putty.pointA ? putty.pointB : putty.pointA).getWorldPosition(new Vector3());
+    var moving = pointObj.getWorldPosition(new Vector3());
+    return fixed.addScaledVector(moving.sub(fixed).normalize(), this.getPuttyHalfWidth());
+  }
+
+  // Half the putty block's width, the distance from an end point to its end-centre
+  getPuttyHalfWidth() {
+    var putty = this.controlsPutty;
+    return 0.5 * Math.abs(putty.object.scale[putty.getAxisSettings().scaleKey === 'x' ? 'y' : 'x']);
+  }
+
+  // Reshapes the putty block so the other end's end-centre stays on `pivot` and the moved end follows `world`; `snap` snaps the moved end's end-centre like chain links it
+  alignPuttyToPivot(pointObj, world, pivot, snap) {
+    var putty = this.controlsPutty;
+    var halfWidth = this.getPuttyHalfWidth();
+    var end = world.clone().addScaledVector(world.clone().sub(pivot).normalize(), -halfWidth); // The moved end's end-centre
+    var near = snap ? this.snapToNearestVertex(end, putty.object) : null;
+    if (near != null) end = near.clone();
+    var dir = end.clone().sub(pivot);
+    if (dir.lengthSq() < 1e-12) return; // Both end-centres together would collapse the block
+    dir.normalize();
+    this.placePuttyPoint(pointObj === putty.pointA ? putty.pointB : putty.pointA, pivot.clone().addScaledVector(dir, -halfWidth));
+    this.placePuttyPoint(pointObj, end.addScaledVector(dir, halfWidth));
+    putty.updateLineFromPoints();
+    putty.updateObjectFromPoints();
+  }
+
+  // Puts a putty point at a world position, the caller reshapes the block after
+  placePuttyPoint(pointObj, world) {
+    var local = new Vector3(world.x, world.y, world.z);
+    pointObj.parent.worldToLocal(local);
+    pointObj.position.copy(local);
   }
 
   // Snaps a placement/drag point to the nearest vertex/end-center (if vertex-snap is on and one's in range),
@@ -2053,9 +2108,7 @@ class LevelEditor {
     action.confirm = () => this.confirmChain();
     action.cancel = () => this.cleanupMultiselect();
     this.setOrbitLeftEnabled(true); // left-click toggles anchor flag, left-drag pans the camera
-    // Colour every selected block chain's dynamic (cyan) colour instead of outlining it.
-    action.group.hideOutlines();
-    action.selected.forEach(obj => this.highlightChainBlock(obj, false));
+    action.group.updateOutlines(); // The box select's block outlines stay on the chain's blocks
   }
 
   chainAnchorPointerUp(e) {
@@ -2068,29 +2121,36 @@ class LevelEditor {
     if (e.button === 0 && (e.ctrlKey || e.metaKey)) {
       if (action.selected.includes(target)) {
         action.selected = action.selected.filter(obj => obj !== target);
+        action.group.removeMember(target);
         action.anchors.delete(target);
         this.unhighlightObject(target);
       }
       else {
         action.selected = action.selected.concat([target]);
-        this.highlightChainBlock(target, false);
+        action.group.addMember(target);
       }
+      action.group.updateOutlines();
       this.updateRender();
       return;
     }
     if (action.selected.indexOf(target) === -1) return; // only candidates from the selection can be flagged
 
-    var isAnchor;
-    if (action.anchors.has(target)) { action.anchors.delete(target); isAnchor = false; }
-    else { action.anchors.add(target); isAnchor = true; }
-    this.highlightChainBlock(target, isAnchor);
+    if (action.anchors.has(target)) {
+      action.anchors.delete(target);
+      this.unhighlightObject(target);
+    }
+    else {
+      action.anchors.add(target);
+      this.highlightChainAnchor(target);
+    }
     this.updateRender();
   }
 
-  // Orange = anchor, cyan = dynamic - reuses multiselect's highlight-color-swap mechanism/bookkeeping (_msOriginalColor).
-  highlightChainBlock(obj, isAnchor) {
+  // Anchors turn white, or cyan if already white - reuses multiselect's highlight-color-swap mechanism/bookkeeping (_msOriginalColor).
+  highlightChainAnchor(obj) {
     if (obj._msOriginalColor == null) obj._msOriginalColor = obj.color;
-    obj.setColors(isAnchor ? '#ff8800' : '#00ffff', false);
+    var isWhite = new Color(obj._msOriginalColor).getHex() === 0xffffff;
+    obj.setColors(isWhite ? '#00ffff' : '#ffffff', false);
     obj.updateMatrixWorld();
   }
 
@@ -2162,7 +2222,10 @@ class LevelEditor {
 
     // Give dynamic blocks volume-based mass so scale.z (depth) affects settle behavior, not just 2D area
     dynamicBlocks.forEach(obj => {
-      Body.setMass(obj.body, Math.abs(obj.scale.x * obj.scale.y * obj.scale.z));
+      var mass = Math.abs(obj.scale.x * obj.scale.y * obj.scale.z);
+      Body.setMass(obj.body, mass);
+      // A body made static keeps the inertia of the size it had then, so set its real one (Matter's rectangle inertia with its 4x scale) or long links spin out
+      Body.setInertia(obj.body, mass * (obj.scale.x * obj.scale.x + obj.scale.y * obj.scale.y) / 3);
     });
 
     var stepsRun = 0, stableFrames = 0;
@@ -2343,16 +2406,34 @@ class LevelEditor {
 
   undo() {
     if (this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain') this.confirmMultiselectTransform(); // A selected multiselection is deselected first
-    if (this.exclusiveAction != null) return; // Reloading the level would leave the active action holding stale objects
+    var isFastBuild = ['fast-build', 'thin-build', 'draw-build'].includes(this.exclusiveAction?.name);
+    if (isFastBuild && this.discardFastBuildBlock()) return; // A block still being placed is the latest addition, it isn't in history yet
+    if (this.exclusiveAction != null && isFastBuild == false) return; // Reloading the level would leave the active action holding stale objects
     this.detachControls();
     this.setHoverPreviewObject(null); // The reload rebuilds blocks and groups, the next pointer move picks the hover again
     app.levelHistory.undo();
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
   }
 
+  // Fast, thin or draw build: removes the block or stroke still being placed, false if there is none (the build keeps going either way)
+  discardFastBuildBlock() {
+    var action = this.exclusiveAction;
+    var blocks = action.name === 'draw-build' ? (action.blocks || []) : (action.block ? [action.block] : []);
+    if (blocks.length === 0) return false;
+    blocks.forEach(block => app.level.removeObject(block, true));
+    action.block = null;
+    action.blocks = null; // Draw build: the stroke ends, the next right-press starts a new one
+    action.origin = null;
+    if (action.name === 'fast-build') this.setExclusiveActionStage('create');
+    this.updateRender();
+    return true;
+  }
+
   redo() {
     if (this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain') this.confirmMultiselectTransform(); // A selected multiselection is deselected first
-    if (this.exclusiveAction != null) return; // Reloading the level would leave the active action holding stale objects
+    var isFastBuild = ['fast-build', 'thin-build', 'draw-build'].includes(this.exclusiveAction?.name);
+    if (isFastBuild) this.discardFastBuildBlock(); // The reload would leave the build holding a block still being placed
+    else if (this.exclusiveAction != null) return; // Reloading the level would leave the active action holding stale objects
     this.detachControls();
     this.setHoverPreviewObject(null); // The reload rebuilds blocks and groups, the next pointer move picks the hover again
     app.levelHistory.redo();
@@ -2468,7 +2549,9 @@ class LevelEditor {
       var world = point.getWorldPosition(new Vector3());
       world[edit.axis] = next(world[edit.axis]);
       if (world.distanceTo(other.getWorldPosition(new Vector3())) < 1e-6) return false; // Zero length would collapse the block
+      var pivot = this.getPuttyPivot(point); // Centre snap keeps the other end's joint in place
       putty.movePoint(point, world);
+      if (pivot != null) this.alignPuttyToPivot(point, world, pivot, false);
     }
     else {
       var vector = target[edit.property];
@@ -2488,6 +2571,7 @@ class LevelEditor {
     target.updateMatrixWorld();
     if (this.isMultiselectTransform()) this.updateGroupTransform();
     else if (this.pivotProxyTarget && target === this.pivotProxy) this.updatePivotRotation();
+    else if (this.selectedMode === 'scale') this.applyBlockScaleLock(target);
     if (target.updateHelper) target.updateHelper();
     var object = this.getGizmoObject();
     if (object) object.updateHelper(); // Hitbox follows in real time
