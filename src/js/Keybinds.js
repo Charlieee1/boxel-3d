@@ -47,6 +47,8 @@ export const KEYBIND_ACTIONS = [
   { id: 'editorCopyGroup', section: 'editor', label: 'Copy to Saved Groups', defaults: ['Ctrl+Alt+KeyC', null], palette: true },
   { id: 'editorPasteGroup', section: 'editor', label: 'Paste from Saved Groups', defaults: ['Ctrl+Shift+KeyV', null], palette: true },
   { id: 'editorPasteLastGroup', section: 'editor', label: 'Paste Latest Saved Group', defaults: ['Ctrl+Alt+KeyV', null], palette: true },
+  { id: 'editorGroup', section: 'editor', label: 'Group', defaults: ['Ctrl+KeyG', null], palette: true },
+  { id: 'editorUngroup', section: 'editor', label: 'Ungroup', defaults: ['Ctrl+Shift+KeyG', null], palette: true },
   { id: 'editorMoveToCurrentZ', section: 'editor', label: 'Move to Current Z', defaults: ['Digit0', null], palette: true },
   { id: 'editorToggleIntangibility', section: 'editor', label: 'Toggle Intangibility', defaults: ['KeyK', null], palette: true },
   { id: 'editorConfirm', section: 'editor', label: 'Confirm', defaults: ['KeyC', null] },

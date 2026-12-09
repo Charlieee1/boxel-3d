@@ -9,7 +9,7 @@ import { Graphics } from './Graphics.js';
 import { storage } from './StorageManager.js';
 import { Collision } from './Collision.js';
 import { Background } from './Background.js';
-import { Level } from './Level.js';
+import { Level, flattenLevelChildren } from './Level.js';
 import { convertLevel } from './LevelCompatibility.js';
 import { PhysicsGrid } from './PhysicsGrid.js';
 import { PhysicsLayers } from './PhysicsLayers.js';
@@ -661,12 +661,13 @@ class App {
       if (theme == null) theme = app.level.getTheme('classic');
       // Old Backgrounds: force the classic background and default block colour on every level
       var oldBackgrounds = storageSettings.theme.oldBackgrounds == true;
-      var levelJSON = options.json;
+      // Gameplay gets the blocks of the editor's groups in file order, on a copy so the source data stays untouched
+      var levelJSON = Object.assign({}, options.json, { children: flattenLevelChildren(options.json.children) });
       if (oldBackgrounds) {
         var levelDefaults = [theme.color, options.json.properties.defaultBlockColor].filter(color => color).map(color => color.toLowerCase()); // The level's own default colours
         theme = app.level.getTheme('classic');
         // Blocks explicitly set to a level default colour get classic's too, on a copy so the source data stays untouched
-        levelJSON = Object.assign({}, options.json, { children: options.json.children.map(child => {
+        levelJSON = Object.assign({}, levelJSON, { children: levelJSON.children.map(child => {
           var isDefault = child.class != 'player' && typeof child.color == 'string' && levelDefaults.includes(child.color.toLowerCase());
           return isDefault ? Object.assign({}, child, { color: theme.color }) : child;
         })});

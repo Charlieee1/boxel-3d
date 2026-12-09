@@ -33,6 +33,7 @@ class LevelHistory {
     var entry = {
       'level': level,
       'chunks': this.getChunks(this.getLevelData(), previous),
+      'groups': app.level.getGroupTree(), // Indices into the chunks' objects
       'description': description,
       'mergeKey': mergeKey
     };
@@ -118,6 +119,7 @@ class LevelHistory {
     });
 
     var objects = [];
+    var built = []; // Objects in data order, for the group indices
     level.resetProperties();
     level.importProperties(entry.level);
     entry.chunks.forEach(chunk => chunk.forEach(data => {
@@ -130,11 +132,14 @@ class LevelHistory {
       else object = level.createObjectFromJSON(data);
       object.historyData = data;
       object.historyStale = false; // Building it from data ran the origin setters
+      built.push(object);
       var index = object === app.player ? objects.indexOf(object) : -1;
       if (index >= 0) objects.splice(index, 1); // A second player entry moves it, as add() does
       objects.push(object);
     }));
+    level.clearGroups(); // Before removals, which would prune them one block at a time
     level.setObjects(objects);
+    level.setGroupTree(entry.groups, built);
   }
 }
 

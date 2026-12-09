@@ -4,6 +4,27 @@ import { EntityFactory } from './entities/EntityFactory.js';
 import { themes } from '../js/Data.js';
 import { convertLevel } from './LevelCompatibility.js';
 import { sanitizeLevelHtml } from './SafeHtml.js';
+import { Multiselection } from './Multiselection.js';
+
+// Level file children with groups replaced by their blocks in order, `tree` (if given) gets the groups as nested arrays of block indices
+function flattenLevelChildren(children, tree = null) {
+  var blocks = [];
+  var visit = (list, members) => list.forEach(child => {
+    if (child.class === 'group') {
+      var group = [];
+      visit(child.children || [], group);
+      if (group.length > 0) members.push(group);
+    }
+    else {
+      members.push(blocks.length);
+      blocks.push(child);
+    }
+  });
+  var top = [];
+  visit(children, top);
+  if (tree != null) top.forEach(member => { if (Array.isArray(member)) tree.push(member); });
+  return blocks;
+}
 
 // Passes every number a reset can rewrite on a body and its parts to visit(), in a fixed order
 function visitBodyState(body, visit) {
@@ -115,6 +136,7 @@ class Level extends Group {
     this.resetMode = null; // Deterministic setting of the last reset
     this.needsFullReset = true; // Next reset touches every child (level loaded or edited)
     this.staticVersion = 0; // Bumped whenever static objects are added, removed, moved or edited
+    this.groups = []; // Outermost stored groups (Ctrl+G), editor-only: gameplay loads their blocks flat
     this.addEventListener('childadded', e => this.onChildAdded(e.child));
     this.addEventListener('childremoved', e => this.onChildRemoved(e.child));
   }
@@ -131,6 +153,7 @@ class Level extends Group {
   }
 
   onChildRemoved(child) {
+    if (child.parentGroup != null) this.removeFromGroup(child);
     this.modifiedObjects.delete(child);
     this.driftingObjects.delete(child);
     if (this.isStaticChild(child)) this.invalidateStatics();
@@ -234,6 +257,7 @@ class Level extends Group {
 
   // Same as removeObject() on every child, in one pass (removing one at a time shifts whole arrays each time, quadratic on big levels)
   removeAllObjects() {
+    this.clearGroups(); // At once, instead of each removal pruning them
     var children = this.children.slice();
     var bodies = new Set();
     children.forEach(child => { if (child.body) bodies.add(child.body); });
@@ -358,8 +382,14 @@ class Level extends Group {
   }
 
   refreshObject(object) {
+    var group = object.parentGroup;
+    object.parentGroup = null; // Its replacement takes its place in the group, so removing it mustn't prune the group
     this.removeObject(object); // Clear old object from world/engine
     var newObject = this.duplicateObject(object);
+    if (group != null) {
+      group.replaceMember(object, newObject);
+      this.orderGroupedBlocks();
+    }
     return newObject;
   }
 
@@ -381,6 +411,163 @@ class Level extends Group {
     this.setObjectProperties(newObject, objectData);
     this.addObject(newObject);
     return newObject;
+  }
+
+  // ----- Stored groups: blocks and nested groups kept together in the editor and the level file -----
+
+  // The outermost group holding an object, or null
+  getOuterGroup(object) {
+    var group = object.parentGroup || null;
+    while (group != null && group.parentGroup != null) group = group.parentGroup;
+    return group;
+  }
+
+  // Each object, or the outermost group holding it, once each in first-seen order
+  getOuterMembers(objects) {
+    var members = new Set();
+    objects.forEach(object => members.add(this.getOuterGroup(object) || object));
+    return Array.from(members);
+  }
+
+  // Makes a stored group of blocks and outermost groups, a block in another group leaves it
+  createGroup(members) {
+    var group = new Multiselection(true);
+    members.forEach(member => {
+      this.removeFromGroup(member);
+      group.addMember(member);
+    });
+    this.groups.push(group);
+    this.orderGroupedBlocks();
+    return group;
+  }
+
+  // Splits a group one level: its members join the group around it, or become outermost
+  ungroup(group) {
+    var parent = group.parentGroup;
+    group.members.slice().forEach(member => {
+      group.removeMember(member);
+      if (parent != null) parent.addMember(member);
+      else if (member.isStoredGroup) this.groups.push(member);
+    });
+    this.removeFromGroup(group);
+  }
+
+  // Takes a block or group out of the group holding it, groups left empty go too
+  removeFromGroup(member) {
+    var parent = member.parentGroup;
+    if (parent == null) {
+      var index = this.groups.indexOf(member);
+      if (index >= 0) this.groups.splice(index, 1);
+      return;
+    }
+    parent.removeMember(member);
+    if (parent.members.length === 0) this.removeFromGroup(parent);
+  }
+
+  clearGroups() {
+    var clear = group => group.members.forEach(member => {
+      member.parentGroup = null;
+      if (member.isStoredGroup) clear(member);
+    });
+    this.groups.forEach(clear);
+    this.groups = [];
+  }
+
+  // Copies a selection's grouping onto copies of its blocks (`copies`: block -> copy), new groups are stored
+  copyGroups(selection, copies) {
+    var copyMember = member => {
+      if (member.isStoredGroup !== true) return copies.get(member);
+      var group = new Multiselection(true);
+      member.members.forEach(child => {
+        var copy = copyMember(child);
+        if (copy != null) group.addMember(copy);
+      });
+      return group;
+    };
+    var copy = selection.isStoredGroup ? copyMember(selection) : new Multiselection();
+    if (selection.isStoredGroup !== true) selection.members.forEach(member => {
+      var memberCopy = copyMember(member);
+      if (memberCopy != null) copy.addMember(memberCopy);
+    });
+    (copy.isStoredGroup ? [copy] : copy.members.filter(member => member.isStoredGroup)).forEach(group => this.groups.push(group));
+    this.orderGroupedBlocks();
+    return copy;
+  }
+
+  // Level-ordered objects nested by group: an object, or { group, items } for each group directly inside `parent`, placed at its first object
+  nestObjects(objects, parent = null) {
+    var items = [];
+    var nested = new Map();
+    objects.forEach(object => {
+      var member = object;
+      while (member.parentGroup != parent) member = member.parentGroup;
+      if (member === object) {
+        items.push(object);
+        return;
+      }
+      if (nested.has(member) == false) {
+        var item = { group: member, objects: [], items: null };
+        nested.set(member, item);
+        items.push(item);
+      }
+      nested.get(member).objects.push(object);
+    });
+    nested.forEach(item => item.items = this.nestObjects(item.objects, item.group));
+    return items;
+  }
+
+  // Puts blocks in the order the level file lists them (each group's blocks together), so the editor plays the same order as the file
+  orderGroupedBlocks() {
+    if (this.groups.length === 0) return;
+    var isBlock = child => child.type == "Mesh" && child.isParticle == null;
+    var blocks = this.children.filter(isBlock);
+    var flatten = items => items.flatMap(item => Array.isArray(item.items) ? flatten(item.items) : [item]);
+    var ordered = flatten(this.nestObjects(blocks));
+    if (ordered.every((block, i) => block === blocks[i])) return;
+    var k = 0;
+    this.children = this.children.map(child => isBlock(child) ? ordered[k++] : child);
+    this.setPhysicsObjects(this.children); // Bodies follow the new order
+    this.invalidateStatics();
+  }
+
+  // Groups as nested arrays of indices into the level's objects as LevelHistory lists them
+  getGroupTree() {
+    if (this.groups.length === 0) return [];
+    var indices = new Map();
+    this.children.filter(object => object.type == "Mesh").forEach((object, i) => indices.set(object, i));
+    var toTree = group => group.members.map(member => member.isStoredGroup ? toTree(member) : indices.get(member)).filter(member => member != null);
+    return this.groups.map(toTree);
+  }
+
+  // Rebuilds groups from getGroupTree() or flattenLevelChildren() indices into `objects`
+  setGroupTree(tree, objects) {
+    this.clearGroups();
+    this.addGroupTree(tree, objects);
+  }
+
+  // Adds groups from indices into `objects` (ex: a pasted saved group's blocks), keeping the level's other groups
+  addGroupTree(tree, objects) {
+    var build = members => {
+      var group = new Multiselection(true);
+      members.forEach(member => {
+        var child = Array.isArray(member) ? build(member) : objects[member];
+        if (child == null || child === app.player || child.members?.length === 0) return;
+        group.addMember(child);
+      });
+      return group;
+    };
+    (tree || []).map(build).forEach(group => { if (group.members.length > 0) this.groups.push(group); });
+    this.orderGroupedBlocks();
+  }
+
+  // Level file data of blocks and stored groups (nested), each list in level order like exportToJSON()
+  membersToJSON(members) {
+    var indices = new Map();
+    this.children.forEach((child, i) => indices.set(child, i));
+    var first = member => member.isStoredGroup ? member.getBlocks().reduce((min, block) => Math.min(min, indices.get(block)), Infinity) : indices.get(member);
+    var toJSON = list => list.map(member => [first(member), member]).sort((a, b) => a[0] - b[0])
+      .map(([, member]) => member.isStoredGroup ? { class: 'group', children: toJSON(member.members) } : member.toJSON());
+    return toJSON(members);
   }
 
   createNewLevel() {
@@ -428,14 +615,10 @@ class Level extends Group {
     levelJSON.children = [];
     if (includeObjects == false) return levelJSON; // Level history stores objects on its own
 
-    // Loop through group children
-    for (var i = 0; i < this.children.length; i++) {
-      var object = this.children[i];
-      if (object.type == "Mesh" && object.isParticle == null) { // Death particles aren't part of the level
-        var objectData = object.toJSON();
-        levelJSON.children.push(objectData);
-      }
-    }
+    // Blocks in level order, stored groups nested as { class: 'group', children }
+    var objects = this.children.filter(object => object.type == "Mesh" && object.isParticle == null); // Death particles aren't part of the level
+    var toJSON = items => items.map(item => Array.isArray(item.items) ? { class: 'group', children: toJSON(item.items) } : item.toJSON());
+    levelJSON.children = toJSON(this.nestObjects(objects));
 
     return levelJSON;
   }
@@ -445,11 +628,18 @@ class Level extends Group {
     return this.key;
   }
 
+  // Builds stored groups too, gameplay passes children already flattened (see App.playLevel)
   importFromJSON(levelData) {
     this.importProperties(levelData);
-    for (var i = 0; i < levelData.children.length; i++) {
-      this.addObject(this.createObjectFromJSON(levelData.children[i]));
+    var tree = [];
+    var children = flattenLevelChildren(levelData.children, tree);
+    var objects = [];
+    for (var i = 0; i < children.length; i++) {
+      var object = this.createObjectFromJSON(children[i]);
+      this.addObject(object);
+      objects.push(object);
     }
+    if (tree.length > 0) this.setGroupTree(tree, objects);
   }
 
   importProperties(levelData) {
@@ -755,4 +945,4 @@ class Level extends Group {
   }
 }
 
-export { Level };
+export { Level, flattenLevelChildren };

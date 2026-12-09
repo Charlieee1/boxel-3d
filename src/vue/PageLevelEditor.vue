@@ -88,6 +88,8 @@
       if (app.levelEditor.canPerformEditorAction() || app.levelEditor.isMultiselectTransform()) savedGroupsVisible.value = true;
     },
     editorPasteLastGroup: () => app.savedGroups.pasteFirst(),
+    editorGroup: () => app.levelEditor.groupSelection(),
+    editorUngroup: () => app.levelEditor.ungroupSelection(),
     editorMoveToCurrentZ: () => app.levelEditor.resetZAxis(),
     editorToggleIntangibility: () => {
       if (app.levelEditor.canPerformEditorAction() || app.levelEditor.isMultiselectTransform()) toggleIntangible();
@@ -133,7 +135,7 @@
   const EDITOR_KEYDOWN_ACTIONS = Object.keys(EDITOR_ACTIONS).filter(id => keybinds.getAction(id).chord !== true);
   const EDITOR_CHORD_ACTIONS = Object.keys(EDITOR_ACTIONS).filter(id => keybinds.getAction(id).chord === true);
   // Repeat-guarded so held-key auto-repeat can't flood history
-  const NO_REPEAT_ACTIONS = ['editorFlipStart', 'editorFlipVertical', 'editorFlipHorizontal', 'editorToggleForceBuild', 'editorDeselect', 'editorArrowMode', 'editorSwitchPuttyNode'];
+  const NO_REPEAT_ACTIONS = ['editorFlipStart', 'editorFlipVertical', 'editorFlipHorizontal', 'editorToggleForceBuild', 'editorDeselect', 'editorArrowMode', 'editorSwitchPuttyNode', 'editorGroup', 'editorUngroup'];
 
   // Camera key actions released on keyup: [action id, kind, x, y]
   const CAMERA_KEY_RELEASES = [

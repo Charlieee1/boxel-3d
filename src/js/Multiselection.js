@@ -1,14 +1,20 @@
 import { BoxGeometry, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Object3D } from 'three';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 
 const BOX_EDGES = new EdgesGeometry(new BoxGeometry(1, 1, 1)); // Shared by every outline, never disposed
+const BOX_EDGES_WIDE = new LineSegmentsGeometry().fromEdgesGeometry(BOX_EDGES); // Same, for the thick box outline
+const BOX_OUTLINE_WIDTH = 3; // Pixels
 
 // Blocks edited as one while selected: its members are blocks or nested multiselections, and it has no body, only a transform for the gizmo and outlines
 class Multiselection extends Object3D {
-  constructor() {
+  constructor(isStoredGroup = false) {
     super();
     this.isMultiselection = true;
+    this.isStoredGroup = isStoredGroup; // A group kept in the level (Ctrl+G), not just the current selection
     this.members = []; // Its children (Three's children only hold its outline)
-    this.parentGroup = null;
+    this.parentGroup = null; // The stored group holding this one, stored groups also set it on their blocks
     this.outline = null; // Solid white edges of its box, made on first show
     this.memberOutlines = null; // 50% white edges of each block, kept in the scene
   }
@@ -16,16 +22,27 @@ class Multiselection extends Object3D {
   getClass() { return 'multiselection'; }
 
   addMember(member) {
-    if (this.members.includes(member)) return;
+    if (this.isStoredGroup ? member.parentGroup === this : this.members.includes(member)) return; // Stored groups skip the scan, big levels load whole groups
     this.members.push(member);
-    if (member.isMultiselection) member.parentGroup = this;
+    if (this.isStoredGroup) member.parentGroup = this;
   }
 
   removeMember(member) {
     var index = this.members.indexOf(member);
     if (index < 0) return;
     this.members.splice(index, 1);
-    if (member.isMultiselection) member.parentGroup = null;
+    if (this.isStoredGroup) member.parentGroup = null;
+  }
+
+  // Puts `replacement` where `member` was (ex: a block rebuilt with a new type)
+  replaceMember(member, replacement) {
+    var index = this.members.indexOf(member);
+    if (index < 0) return;
+    this.members[index] = replacement;
+    if (this.isStoredGroup) {
+      member.parentGroup = null;
+      replacement.parentGroup = this;
+    }
   }
 
   // Every block inside it, nested multiselections included
@@ -48,8 +65,9 @@ class Multiselection extends Object3D {
   // Shows the box outline and one outline per block, until hideOutlines()
   showOutlines(scene, showBox = true) {
     if (this.outline == null) {
-      this.outline = new LineSegments(BOX_EDGES, new LineBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true }));
+      this.outline = new LineSegments2(BOX_EDGES_WIDE, new LineMaterial({ color: '#ffffff', linewidth: BOX_OUTLINE_WIDTH, depthTest: false, transparent: true }));
       this.outline.renderOrder = 1000;
+      this.outline.raycast = () => {}; // Never picked by clicks
       this.add(this.outline);
     }
     this.outline.visible = showBox;

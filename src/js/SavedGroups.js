@@ -1,5 +1,6 @@
 import { Box3, OrthographicCamera, Scene } from 'three';
 import { Multiselection } from './Multiselection.js';
+import { flattenLevelChildren } from './Level.js';
 
 const THUMBNAIL_PREFIX = 'savedGroup_'; // Thumbnail key prefix, must not contain "level_"
 const THUMBNAIL_SIZE = 200;
@@ -10,7 +11,7 @@ const SQUASH_THRESHOLD = 4; // Thumbnails keep true proportions up to this aspec
 const MAX_SQUASH = 8;
 const AXES = ['x', 'y', 'z'];
 
-// Level editor saved groups: copied blocks kept between levels, pasted from a grid of thumbnails
+// Level editor saved groups: copied blocks (stored groups nested like level files) kept between levels, pasted from a grid of thumbnails
 class SavedGroups {
   constructor() {
     this.editing = null; // The level a saved group was opened from, restored on exit
@@ -28,22 +29,23 @@ class SavedGroups {
     return this.editing != null;
   }
 
-  // Blocks to copy: the multiselection being transformed or the selected block, in level order
-  getSelectedBlocks() {
+  // What to copy: the multiselection being transformed (a stored group copies as itself) or the selected block
+  getSelectedMembers() {
     var editor = app.levelEditor;
-    var selected = [];
-    if (editor.isMultiselectTransform()) selected = editor.exclusiveAction.selected;
-    else if (app.selectedObject?.isCube === true && app.selectedObject !== app.player) selected = [app.selectedObject];
-    var set = new Set(selected);
-    return app.level.children.filter(child => set.has(child));
+    if (editor.isMultiselectTransform()) {
+      var selection = editor.exclusiveAction.group;
+      return selection.isStoredGroup ? [selection] : selection.members;
+    }
+    if (app.selectedObject?.isCube === true && app.selectedObject !== app.player) return [app.selectedObject];
+    return [];
   }
 
   // Saves the selection as the first saved group
   copySelection() {
     if (app.levelEditor.isEditorPaused() == false) return;
-    var blocks = this.getSelectedBlocks();
-    if (blocks.length === 0) return;
-    var group = { id: app.storage.generateUUID(), children: this.centreBlocks(blocks.map(block => block.toJSON())) };
+    var members = this.getSelectedMembers();
+    if (members.length === 0) return;
+    var group = { id: app.storage.generateUUID(), children: this.centreBlocks(app.level.membersToJSON(members)) };
     var groups = this.getGroups();
     groups.unshift(group);
     app.storage.setSavedGroups(groups);
@@ -52,17 +54,18 @@ class SavedGroups {
 
   // Moves block data so the group is centred on the origin, by a grid-snapped amount so pasted blocks stay on the grid
   centreBlocks(children) {
-    if (children.length === 0) return children;
+    var blocks = flattenLevelChildren(children);
+    if (blocks.length === 0) return children;
     var min = { x: Infinity, y: Infinity, z: Infinity };
     var max = { x: -Infinity, y: -Infinity, z: -Infinity };
-    children.forEach(data => AXES.forEach(axis => {
+    blocks.forEach(data => AXES.forEach(axis => {
       var half = 0.5 * Math.abs(data.scale[axis]);
       min[axis] = Math.min(min[axis], data.position[axis] - half);
       max[axis] = Math.max(max[axis], data.position[axis] + half);
     }));
     AXES.forEach(axis => {
       var offset = app.mouse.snapToValue(0.5 * (min[axis] + max[axis]), app.mouse.snap);
-      children.forEach(data => data.position[axis] -= offset);
+      blocks.forEach(data => data.position[axis] -= offset);
     });
     return children;
   }
@@ -70,11 +73,12 @@ class SavedGroups {
   // Front-on orthographic picture of only the group's blocks
   saveThumbnail(group) {
     var key = THUMBNAIL_PREFIX + group.id;
-    if (group.children.length === 0) return app.storage.removeThumbnails([key]);
+    var blocks = flattenLevelChildren(group.children);
+    if (blocks.length === 0) return app.storage.removeThumbnails([key]);
 
     var scene = new Scene();
     scene.add(app.light.clone());
-    var objects = group.children.map(data => {
+    var objects = blocks.map(data => {
       var object = app.level.entityFactory.createObject(data.class);
       app.level.setObjectProperties(object, data);
       scene.add(object);
@@ -121,11 +125,13 @@ class SavedGroups {
     return boxes.reduce((range, box) => ({ min: Math.min(range.min, box.min[axis]), max: Math.max(range.max, box.max[axis]) }), { min: Infinity, max: -Infinity });
   }
 
-  // Pastes a group centred on the orbit centre at the current Z, then selects it for moving
+  // Pastes a group centred on the orbit centre at the current Z with its stored groups, then selects it for moving
   paste(id) {
     var editor = app.levelEditor;
     var group = this.getGroups().find(group => group.id === id);
-    if (group == null || group.children.length === 0) return;
+    var tree = [];
+    var children = group != null ? flattenLevelChildren(group.children, tree) : [];
+    if (children.length === 0) return;
     if (editor.isMultiselectTransform() && editor.exclusiveAction.purpose !== 'chain') editor.confirmMultiselectTransform();
     if (editor.canPerformEditorAction() == false) return;
 
@@ -133,16 +139,19 @@ class SavedGroups {
     var offset = { x: app.mouse.snapToValue(centre.x, app.mouse.snap), y: app.mouse.snapToValue(centre.y, app.mouse.snap), z: centre.z };
     editor.detachControls();
     app.level.deselectLevel();
-    var blocks = group.children.map(data => {
+    var blocks = children.map(data => {
       var copy = structuredClone(data);
       AXES.forEach(axis => copy.position[axis] += offset[axis]);
       var block = app.level.createObjectFromJSON(copy);
       app.level.addObject(block);
       return block;
     });
+    app.level.addGroupTree(tree, blocks);
     app.levelHistory.save('Pasted group');
 
-    if (blocks.length === 1) {
+    var members = app.level.getOuterMembers(blocks);
+    if (members.length === 1 && members[0].isStoredGroup) editor.selectMultiselection(members[0]);
+    else if (blocks.length === 1) {
       app.selectedObject = blocks[0];
       blocks[0].select(true);
       editor.attachControls(blocks[0]);
@@ -150,7 +159,7 @@ class SavedGroups {
     }
     else {
       var selection = new Multiselection();
-      blocks.forEach(block => selection.addMember(block));
+      members.forEach(member => selection.addMember(member));
       editor.selectMultiselection(selection);
     }
     editor.updateRender();
@@ -201,7 +210,7 @@ class SavedGroups {
     // Same level properties, with the player standing on top of the group
     var levelData = app.level.exportToJSON(false);
     var player = app.player.toJSON();
-    var top = group.children.reduce((y, data) => Math.max(y, data.position.y + 0.5 * Math.abs(data.scale.y)), 0);
+    var top = flattenLevelChildren(group.children).reduce((y, data) => Math.max(y, data.position.y + 0.5 * Math.abs(data.scale.y)), 0);
     player.position = { x: 0, y: top + 0.5 * Math.abs(player.scale.y), z: 0 };
     levelData.children = [player, ...group.children];
 
@@ -220,7 +229,7 @@ class SavedGroups {
     window.dispatchEvent(new CustomEvent('savedGroupEditingChanged', { detail: true }));
   }
 
-  // Writes the edited level's blocks back to its group, re-adding the group if it was deleted meanwhile
+  // Writes the edited level's blocks and stored groups back to its group, re-adding the group if it was deleted meanwhile
   saveEditedGroup() {
     var blocks = app.level.children.filter(child => child.isCube === true && child !== app.player && child.isParticle == null);
     var groups = this.getGroups();
@@ -229,7 +238,7 @@ class SavedGroups {
       group = { id: this.editing.id };
       groups.unshift(group);
     }
-    group.children = this.centreBlocks(blocks.map(block => block.toJSON()));
+    group.children = this.centreBlocks(app.level.membersToJSON(app.level.getOuterMembers(blocks)));
     app.storage.setSavedGroups(groups);
     this.saveThumbnail(group);
   }

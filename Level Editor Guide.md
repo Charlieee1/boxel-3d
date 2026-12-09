@@ -115,7 +115,7 @@ Select a block (or a multiselection, or hover a block with Hover Preview on) →
 - **Rotate** spins around the custom pivot (above) if one is set.
 
 ### Saved Groups
-Saved groups are copied blocks that are kept between levels.
+Saved groups are copied blocks that are kept between levels. They keep [stored-group](#stored-groups) nesting: pasting recreates the stored groups (a paste that is a single group selects that group).
 
 | Key | Result |
 |---|---|
@@ -135,8 +135,8 @@ Saved groups are copied blocks that are kept between levels.
 Very long groups have their long side squashed in the thumbnail so they stay readable. If only one or two blocks are far longer than the rest, they're cut off at the thumbnail's edge instead.
 
 **Edit as level:**
-1. Pencil button on a tile → the group opens as its own level, with the current level's theme and properties and the player standing on top of it. The overlay shows *Editing Saved Group (exit returns to level)*.
-2. Edit it as normal. Saving (**Ctrl+S**, the save icon or autosave) writes the blocks back to the group and retakes its thumbnail.
+1. Pencil button on a tile → the group opens as its own level (its stored groups shown), with the current level's theme and properties and the player standing on top of it. The overlay shows *Editing Saved Group (exit returns to level)*.
+2. Edit it as normal. Saving (**Ctrl+S**, the save icon or autosave) writes the blocks back to the group (stored groups included) and retakes its thumbnail.
 3. **Esc** / **E** → asks to save if there are unsaved changes, then returns to the level you were editing, with its unsaved changes, undo history and camera kept.
 
 The pencil button is hidden while editing a group, so groups can't be opened from inside another group. Teleport destinations aren't shifted when a group is pasted somewhere else (same as **D**).
@@ -241,7 +241,28 @@ Edits several blocks as one.
 
 Ctrl+clicking empty space does nothing.
 
-While a multiselection is selected, clicking one of its blocks keeps the whole multiselection selected. Its blocks can't be selected on their own until you deselect it.
+While a multiselection is selected, clicking one of its blocks keeps the whole multiselection selected. Its blocks can't be selected on their own until you deselect it (or **Alt+click** a block inside a stored group, below).
+
+With stored groups (Alt makes no difference):
+- Ctrl+click on a block in the selection removes the selection member holding it: the block itself if it's a direct member, or the nested group it's in. Nothing is ungrouped; only the selection changes.
+- A selected stored group counts as a selection of its direct members. Example: T = [G, b1, b2] is selected; Ctrl+click b1 → G and b2 stay selected; Ctrl+click a block inside G → b1 and b2 stay selected.
+- Ctrl+click on a block outside the selection adds it with its largest group that holds nothing already selected (with nothing selected, a grouped block adds its outermost group; re-adding b1 above adds just b1, not T).
+
+### Stored Groups
+Groups are saved in the level file and come back when it's opened in the editor. They can contain other groups.
+
+| Key | Result |
+|---|---|
+| **Ctrl+G** (palette: *Group*) | Turns a multiselection of 2+ members into a stored group |
+| **Ctrl+Shift+G** (palette: *Ungroup*) | Splits the selected group one level (nested groups stay grouped). With a multiselection containing groups, splits each one level. The members stay selected |
+
+- **Selecting:** clicking a grouped block selects its outermost group as a multiselection (move, rotate, scale, duplicate, delete it as usual). Box Select also picks the whole outermost group; Ctrl+click follows the rules above. Selecting exactly one group selects that group itself.
+- **Alt+click** selects just that block (the only way to select a single block inside a group). Editing a block keeps it in its group; deleting it removes it from the group, and empty groups disappear.
+- **Q** drag-move on a grouped block drags its whole outermost group. While playtesting, **Q** drags the single block.
+- **Erase** (Erase tool, right-click) on a grouped block erases its whole outermost group.
+- **D** on a selection containing groups copies the grouping. Changing a grouped block's type, or cutting it out, keeps the block/pieces in the group. Undo/redo restores groups.
+- **Hover Preview** attaches to groups: hovering a grouped block shows the gizmo on its whole outermost group, with the group's outlines, if no other editor action or multiselection is active. Dragging the gizmo or pressing an arrow key selects that group as the multiselection, and it stays selected afterwards like a click.
+- Groups are editor-only: played from the normal level picker, they're flattened into individual blocks. In the level file they're nested `{ "class": "group", "children": [...] }` entries inside `children`, listed at the position of the group's first block.
 
 **Hover Preview** (section 7) still works during Box Select: hovering a block shows its normal gizmo, and pressing on that gizmo edits the block instead of starting a box. Arrow keys edit the hovered block. The hover gizmo is dropped when a multiselection is selected or Multiselect ends, and Hover Preview stays off while a multiselection is selected.
 
@@ -298,7 +319,7 @@ These stay on until pressed (or run) again, and work alongside everything else.
 | Key | Overlay | When on |
 |---|---|---|
 | **N** | *Force Build* | Clicking a block places a new block there instead of selecting it. Shift+click colour copy is unavailable |
-| **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it or use the arrow keys without selecting it. The gizmo only jumps to another block when the cursor moves or the camera keys move the camera (then the centre of the screen counts as the cursor), so a block you move from under a still cursor stays attached. Works in Multiselect's Box Select (section 6), but not while a multiselection is selected or during Chain's *Mark Anchors* stage |
+| **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it or use the arrow keys without selecting it (on a grouped block it attaches to the whole group and selects it, section 6). The gizmo only jumps to another block when the cursor moves or the camera keys move the camera (then the centre of the screen counts as the cursor), so a block you move from under a still cursor stays attached. Works in Multiselect's Box Select (section 6), but not while a multiselection is selected or during Chain's *Mark Anchors* stage |
 | **Tab** | *3D Arrow Keys* | Arrow keys edit in 3D (section 3). Turns off when nothing is selected |
 | **,** | *Vertex Snap* / *Centre Snap* | Cycles Off → Vertex Snap → Centre Snap → Off. Placed and dragged blocks snap to other blocks' corners (Vertex) or end-centres (Centre) instead of the grid |
 
@@ -389,6 +410,8 @@ A textbox applies when you press **Enter** or leave it, and only changes that on
 | **Shift** (held) | Putty: keep angle while stretching. **Shift** (either) with the Move gizmo: duplicate while dragging |
 | **Q** (held) | Drag-move any block |
 | **D** | Duplicate (multiselection: the copies become the new multiselection, or stamp a copy mid-drag) |
+| **Ctrl+G** / **Ctrl+Shift+G** | Group / ungroup the multiselection as a stored group (section 6) |
+| **Alt+click** | Select just one block inside a stored group (section 6) |
 | **Ctrl+Alt+C** | Copy the selected block / multiselection to Saved Groups (section 3) |
 | **Ctrl+Shift+V** | Open the Saved Groups grid: click to paste, drag to reorder, edit or delete |
 | **Ctrl+Alt+V** | Paste the first saved group |

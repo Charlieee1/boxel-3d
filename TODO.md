@@ -1,9 +1,6 @@
 # Bugs
 
 # Level editor improvements
-- Object groups
-  command palette group/ungroup
-  stored as recursive object
 - Plugins
 - Group modify (be able to change many models at once)
 - Gameplay/deco layers
@@ -11,6 +8,11 @@
 - Level editor guide
 - Automatically reset (restart) level when making modifications
 - Multiple multiselections
+- Direction block force multiplier
+- Descriptions for command palette
+- Debug toggle in command palette
+- Hold x and left click to delete in fast build
+- Command to disable all tools/states (and when playtesting)
 
 # Settings
 - External resources
@@ -20,8 +22,10 @@
 - Allow using any old physics
   - Disable interpolation
   - Control interpolation frames separate from rendered frames
-- Search keybinds
 - Export to vanilla savefile
+- Debug mode improvements
+  - Squash to 16 zscale
+  - Hide normal visuals
 
 # QOL
 - Lines from teleport blocks to destinations
