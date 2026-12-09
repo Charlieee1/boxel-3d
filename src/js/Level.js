@@ -917,6 +917,8 @@ class Level extends Group {
     if (objectData.isIntangible != null) object.setIntangible(objectData.isIntangible, true);
     if (objectData.resetConfig != null && object.getClass() === 'reset') object.setResetConfig(objectData.resetConfig, true);
     if (objectData.controlFriction != null && object.getClass() === 'control') object.setControlFriction(objectData.controlFriction, true);
+    if (objectData.speedCap != null && object.getClass() === 'direction') object.setSpeedCap(objectData.speedCap, true);
+    if (objectData.forceMultiplier != null && object.getClass() === 'direction') object.setForceMultiplier(objectData.forceMultiplier, true);
   }
 
   showTip(text) {

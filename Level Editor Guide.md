@@ -53,7 +53,7 @@ The **Draw** tool (pencil) is active by default.
 | Checkpoint | Saves the respawn point |
 | Spike | Kills the player |
 | Resize | Sets the player's size to the block's size |
-| Direction | Pushes the player in the direction the block faces |
+| Direction | Pushes the player in the direction the block faces (strength and top speed set in Block Properties, section 9) |
 | Gravity | Rotates gravity to match the block's rotation |
 | Grapple | Switches the player to grapple mode (rope) |
 | Finish | Completes the level |
@@ -126,7 +126,7 @@ Saved groups are copied blocks that are kept between levels. They keep [stored-g
 
 | Key | Result |
 |---|---|
-| **Ctrl+Alt+C** | Copy to Saved Groups: saves the selected block, or the selected multiselection, as a new group at the front of the list |
+| **Ctrl+Alt+C** | Copy to Saved Groups: saves the selected block, or the selected multiselection, as a new group at the front of the list. Up to 16 groups are kept: saving more deletes the last one in the grid |
 | **Ctrl+Shift+V** | Paste from Saved Groups: opens a translucent grid of group thumbnails (below) |
 | **Ctrl+Alt+V** | Paste Latest Saved Group: pastes the first group in the grid without opening it |
 
@@ -385,7 +385,7 @@ Not every block type has every control. The player has no Pin, Color or Intangib
 
 ### Block Properties popup (gear)
 
-Sets exact values. Each change applies immediately and is its own undo step. Rows only appear for block types that have them, same as the toolbar.
+Sets exact values. Each change applies immediately and is its own undo step. Rows only appear for block types that have them, same as the toolbar. Slider ranges are only what the editor offers: a level file can hold values outside them (except Opacity, always 0 to 1), and those load and play as written.
 
 | Row | Effect |
 |---|---|
@@ -396,6 +396,8 @@ Sets exact values. Each change applies immediately and is its own undo step. Row
 | Static | Same as Pin |
 | Friction | Same as the toolbar slider. Disabled while static |
 | Platformer Friction | Control only. Slider from 0 (default) to 1 in steps of 0.1; works while static too. 0 is normal control movement. Higher values slow the player down when they stop pressing toward their movement or press the opposite way, but never push them backwards. Works in the air too. The player gets the value of the last Control block touched |
+| Speed Cap | Direction only. Slider from 0 to 10 in steps of 0.1 (default 4, the player's normal top speed). The block's push stops while the player is moving faster than this; 0 means it never pushes |
+| Force Multiplier | Direction only. Slider from -1 to 5 in steps of 0.1 (default 1). Scales the push; negative values push the opposite way |
 | Death Block | Cube type only |
 | Intangible | Checkbox. Same as the toolbar button |
 | Text | Tip and Teleport only |

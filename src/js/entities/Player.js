@@ -196,7 +196,7 @@ class Player extends Cube {
     if (this.mode == 'control') {
       // Original credit: https://github.com/Charlieee1/
       var gravity = app.engine.world.gravity;
-      if (this.controlFriction > 0) this.applyControlFriction(gravity);
+      if (this.controlFriction !== 0) this.applyControlFriction(gravity); // Level files may hold values outside the editor slider's range
       var direction = (this.controls.left + this.controls.right); // -1, 0, 1
       var force = { x: gravity.y * direction, y: -gravity.x * direction };
       var velocity = this.body.velocity;
@@ -287,8 +287,9 @@ class Player extends Cube {
   }
 
   updateForce() {
-    // Apply force to body until it reaches it's max speed (generic)
-    if (this.body.speed < this.controls.speed) {
+    // Apply force to body until it reaches the direction block's speed cap (default: its own max speed)
+    var speedCap = this.force.speedCap != null ? this.force.speedCap : this.controls.speed;
+    if (this.body.speed < speedCap) {
       Body.applyForce(this.body, this.body.position, {
         x: this.force.x,
         y: this.force.y

@@ -8,7 +8,6 @@
 - Level editor guide
 - Automatically reset (restart) level when making modifications
 - Multiple multiselections
-- Direction block force multiplier
 - Hold x and left click to delete in fast build
 - Command to disable all tools/states (and when playtesting)
 

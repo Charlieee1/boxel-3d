@@ -717,6 +717,8 @@
   const propertyRevision = ref(0); // Bumped after property edits, which bypass selectedObject's reactivity
   const frictionPreview = ref(null); // Friction slider value while dragging, before it's applied
   const controlFrictionPreview = ref(null); // Platformer Friction slider value while dragging, before it's applied
+  const speedCapPreview = ref(null); // Direction Speed Cap slider value while dragging, before it's applied
+  const forceMultiplierPreview = ref(null); // Direction Force Multiplier slider value while dragging, before it's applied
 
   // Blocks a property edit applies to (a multiselect group's children instead of its selection box)
   function getPropertyTargets(property) {
@@ -920,6 +922,34 @@
     toRaw(selectedObject.value).setControlFriction(e.target.value);
     controlFrictionPreview.value = null;
     savePropertyEdit('Updated platformer friction');
+  }
+
+  // Block Properties popup: the selected Direction block's Speed Cap, rounded for display
+  function getSpeedCapValue() {
+    propertyRevision.value;
+    var value = speedCapPreview.value != null ? speedCapPreview.value : toRaw(selectedObject.value).getSpeedCap();
+    return Math.round(value * 100) / 100;
+  }
+
+  // Block Properties popup: applies the selected Direction block's Speed Cap
+  function updateSpeedCap(e) {
+    toRaw(selectedObject.value).setSpeedCap(e.target.value);
+    speedCapPreview.value = null;
+    savePropertyEdit('Updated speed cap');
+  }
+
+  // Block Properties popup: the selected Direction block's Force Multiplier, rounded for display
+  function getForceMultiplierValue() {
+    propertyRevision.value;
+    var value = forceMultiplierPreview.value != null ? forceMultiplierPreview.value : toRaw(selectedObject.value).getForceMultiplier();
+    return Math.round(value * 100) / 100;
+  }
+
+  // Block Properties popup: applies the selected Direction block's Force Multiplier
+  function updateForceMultiplier(e) {
+    toRaw(selectedObject.value).setForceMultiplier(e.target.value);
+    forceMultiplierPreview.value = null;
+    savePropertyEdit('Updated force multiplier');
   }
 
   // Block Properties popup: the selected block's friction, rounded for display
@@ -1345,6 +1375,16 @@
           <span class="label">Platformer Friction</span>
           <input type="range" min="0" max="1" step="0.1" :value="getControlFrictionValue()" @input="controlFrictionPreview = parseFloat($event.target.value)" @change="updateControlFriction($event)">
           <span class="value">{{ getControlFrictionValue() }}</span>
+        </div>
+        <div class="property-row" v-if="selectedObject.getClass() === 'direction'">
+          <span class="label">Speed Cap</span>
+          <input type="range" min="0" max="10" step="0.1" :value="getSpeedCapValue()" @input="speedCapPreview = parseFloat($event.target.value)" @change="updateSpeedCap($event)">
+          <span class="value">{{ getSpeedCapValue() }}</span>
+        </div>
+        <div class="property-row" v-if="selectedObject.getClass() === 'direction'">
+          <span class="label">Force Multiplier</span>
+          <input type="range" min="-1" max="5" step="0.1" :value="getForceMultiplierValue()" @input="forceMultiplierPreview = parseFloat($event.target.value)" @change="updateForceMultiplier($event)">
+          <span class="value">{{ getForceMultiplierValue() }}</span>
         </div>
         <div class="property-row" v-if="getPropertySource('deathBlock')">
           <span class="label">Death Block</span>

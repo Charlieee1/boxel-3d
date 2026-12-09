@@ -101,7 +101,8 @@ class Collision {
                 }
               }
               else if (objectA.body.class == 'direction') {
-                var force = objectB.calculateForceDirection(objectA.body, objectB.body);
+                var force = objectB.calculateForceDirection(objectA.body, objectB.body, objectA.getForceMultiplier());
+                force.speedCap = objectA.getSpeedCap(); // Travels with the force, so resetting the force resets it too
                 objectB.setForceDirection(force, false);
 
                 // Play teleport sound (only for player)

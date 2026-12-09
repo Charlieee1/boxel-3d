@@ -10,6 +10,7 @@ const MAX_CUT_BLOCKS = 2; // Only a couple of long blocks are cut off, more are 
 const SQUASH_THRESHOLD = 4; // Thumbnails keep true proportions up to this aspect ratio, then squash the long axis
 const MAX_SQUASH = 8;
 const AXES = ['x', 'y', 'z'];
+const MAX_GROUPS = 16; // Saving more deletes the oldest
 
 // Level editor saved groups: copied blocks (stored groups nested like level files) kept between levels, pasted from a grid of thumbnails
 class SavedGroups {
@@ -48,8 +49,15 @@ class SavedGroups {
     var group = { id: app.storage.generateUUID(), children: this.centreBlocks(app.level.membersToJSON(members)) };
     var groups = this.getGroups();
     groups.unshift(group);
-    app.storage.setSavedGroups(groups);
+    this.setGroups(groups);
     this.saveThumbnail(group);
+  }
+
+  // Stores the list after adding to its front, the oldest groups past MAX_GROUPS (at the end) are deleted
+  setGroups(groups) {
+    var removed = groups.splice(MAX_GROUPS);
+    app.storage.setSavedGroups(groups);
+    if (removed.length > 0) app.storage.removeThumbnails(removed.map(group => THUMBNAIL_PREFIX + group.id));
   }
 
   // Moves block data so the group is centred on the origin, by a grid-snapped amount so pasted blocks stay on the grid
@@ -239,7 +247,7 @@ class SavedGroups {
       groups.unshift(group);
     }
     group.children = this.centreBlocks(app.level.membersToJSON(app.level.getOuterMembers(blocks)));
-    app.storage.setSavedGroups(groups);
+    this.setGroups(groups);
     this.saveThumbnail(group);
   }
 

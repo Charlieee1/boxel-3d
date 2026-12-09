@@ -1,10 +1,16 @@
 import { Bodies, Body } from 'matter-js';
 import { Cube } from './Cube.js';
 
+const DEFAULT_SPEED_CAP = 4; // The player's own top speed (Player controls.speed), the original direction block behavior
+
 class Direction extends Cube {
   constructor(options = {}) {
     super(options);
     this.body.class = 'direction';
+    this.speedCap = DEFAULT_SPEED_CAP; // The player is only pushed while slower than this
+    this.speedCapOrigin = DEFAULT_SPEED_CAP;
+    this.forceMultiplier = 1; // Scales the push, negative pushes the opposite way
+    this.forceMultiplierOrigin = 1;
 
     // Add bounce sensor
     this.sensor = Bodies.rectangle(0, 0, options.scaleX, options.scaleY, { isSensor: true, density: 0, class: 'sensor' });
@@ -18,6 +24,51 @@ class Direction extends Cube {
 
   setColors() {
     // Prevent setting colors
+  }
+
+  setSpeedCap(value, updateOrigin = true) {
+    if (updateOrigin == false) this.markModified();
+    var speedCap = parseFloat(value);
+    this.speedCap = isNaN(speedCap) ? DEFAULT_SPEED_CAP : speedCap;
+    if (updateOrigin == true) this.setSpeedCapOrigin(this.speedCap);
+  }
+
+  setSpeedCapOrigin(value) {
+    this.speedCapOrigin = value;
+    this.markEdited();
+  }
+
+  getSpeedCap() {
+    return this.speedCap;
+  }
+
+  setForceMultiplier(value, updateOrigin = true) {
+    if (updateOrigin == false) this.markModified();
+    var forceMultiplier = parseFloat(value);
+    this.forceMultiplier = isNaN(forceMultiplier) ? 1 : forceMultiplier;
+    if (updateOrigin == true) this.setForceMultiplierOrigin(this.forceMultiplier);
+  }
+
+  setForceMultiplierOrigin(value) {
+    this.forceMultiplierOrigin = value;
+    this.markEdited();
+  }
+
+  getForceMultiplier() {
+    return this.forceMultiplier;
+  }
+
+  resetToOrigin() {
+    super.resetToOrigin();
+    this.setSpeedCap(this.speedCapOrigin, false);
+    this.setForceMultiplier(this.forceMultiplierOrigin, false);
+  }
+
+  toJSON() {
+    var json = super.toJSON();
+    if (this.speedCap !== DEFAULT_SPEED_CAP) json.speedCap = this.speedCap; // Only when not the default
+    if (this.forceMultiplier !== 1) json.forceMultiplier = this.forceMultiplier;
+    return json;
   }
 
   addShapes(options) {

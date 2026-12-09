@@ -1651,7 +1651,7 @@ class LevelEditor {
 
   renderGrid() {
     var settings = app.storage.readSettings();
-    var visible = settings.levelEditor.visualGrid === true && (app.state == 'level-editor' || app.state == 'level-manager') && app.play == false;
+    var visible = settings.levelEditor.visualGrid === true && (app.state == 'level-editor' || app.state == 'level-manager') && app.play == false && this.isPlaytesting !== true; // A tip popup pauses a playtest without returning to editing
     var canvas = this.gridCanvas;
     if (canvas == null) return;
     canvas.style.display = visible ? 'block' : 'none';

@@ -381,8 +381,8 @@ class Cube extends Mesh {
     return this.force;
   }
 
-  calculateForceDirection(bodyA, bodyB) {
-    var force = { x: 0.00025 * bodyB.mass, y: 0 }; // Left-to-right
+  calculateForceDirection(bodyA, bodyB, multiplier = 1) {
+    var force = { x: 0.00025 * bodyB.mass * multiplier, y: 0 }; // Left-to-right
     force = Vector.rotate(force, bodyA.angle);
 
     //return force;

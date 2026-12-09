@@ -22,6 +22,7 @@ v2.9.4-m1.4.0
 - Fixed centre snap bugs
 - Fixed chain bug
 - Added descriptions for level editor commands
+- Added direction block properties
 
 v2.9.4-m1.3.1
 - Fixed level caching
