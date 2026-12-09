@@ -23,6 +23,7 @@ v2.9.4-m1.4.0
 - Fixed chain bug
 - Added descriptions for level editor commands
 - Added direction block properties
+- Fixed grid bug
 
 v2.9.4-m1.3.1
 - Fixed level caching

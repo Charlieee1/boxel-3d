@@ -73,6 +73,6 @@
 
 <template>
   <canvas ref="canvas"></canvas>
+  <LevelEditorOverlay ref="levelEditorOverlay" /><!-- Before the UI so the grid draws over the game canvas but under menus -->
   <UI />
-  <LevelEditorOverlay ref="levelEditorOverlay" />
 </template>
