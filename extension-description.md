@@ -15,6 +15,7 @@ v2.9.4-m1.4.0
 - Fixed centre snap bugs
 - Fixed chain bug
 - Fixed grid bug
+- Fixed modified player pos/rotation bug
 - Added arrow keys controls to level editor
 - Added gravity property to levels
 - Added detailed block properties menu

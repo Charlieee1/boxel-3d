@@ -600,6 +600,7 @@
     if (app.play == true) {
       pausedCameraRoll = app.camera.rotation.z;
       pausedStaticVersion = app.level.staticVersion;
+      app.levelEditor.runPaused();
     }
     objectTypeVisible.value = true;
     app.pauseLevel();
@@ -615,6 +616,7 @@
   
   function playCurrentLevel() {
     var isResuming = pausedCameraRoll != null;
+    app.levelEditor.runEnded(); // The run moves objects again
     app.levelEditor.setPlaytesting(true);
     objectTypeVisible.value = false;
     app.background.visible = true;

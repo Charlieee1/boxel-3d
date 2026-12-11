@@ -179,6 +179,8 @@ Autosave can be turned on in **Settings → Level Editor → Autosave**.
 
 While playing: **A/D** or arrows move, **Space/W/↑/Enter** jump, **R** restarts the run, **C** respawns at your last checkpoint.
 
+While paused, the first time you select, hover-preview (Hover Preview on), grab with **Q**, or box-select-and-transform a block (or the player) that the run moved, it jumps back to its start position and start state (e.g. the player's mode) before you edit it, so edits and saves never keep where the run left it. Objects you don't touch stay where the run left them, and **Play** continues the run.
+
 ### Start from a checkpoint (temporary)
 1. Select a **Checkpoint** block.
 2. Click its **Set as start position** button (play icon).

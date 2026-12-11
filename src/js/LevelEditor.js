@@ -78,6 +78,7 @@ class LevelEditor {
     this.snap = 16;
     this.keys = {};
     this.selectedMode = 'translate';
+    this.pausedRunRestored = null; // Set of objects put back at their start during a paused playtest, null when no run is paused
     this.currentZ = 0; // editor-wide "current Z" (textbox): new blocks spawn here, "0" resets the selection here
     this.puttyAxes = ['X', 'Y', 'Z'];
 
@@ -332,6 +333,7 @@ class LevelEditor {
     var outerGroup = this.isEditorPaused() == false ? null : app.level.getOuterGroup(object);
     if (outerGroup != null && this.selectMultiselection(outerGroup)) object = outerGroup;
 
+    this.restoreFromPausedRun([object]); // Before the grab point is measured
     this.dragMove.state = 'moving';
     this.dragMove.moved = false;
     app.selectedObject = object;
@@ -1028,6 +1030,7 @@ class LevelEditor {
     }
     var blocks = group.getBlocks();
     if (blocks.length === 0) return; // nothing captured: stay put
+    this.restoreFromPausedRun(blocks); // Before the transform snapshot below
 
     if (action.group && action.group !== group) {
       action.group.hideOutlines();
@@ -2400,6 +2403,7 @@ class LevelEditor {
     app.level.clearLevel();
     app.levelHistory.clear();
     this.savedHistoryIndex = null; // next editor session starts "unsaved"
+    this.runEnded();
     app.player.cancelRestart(); // A pending death respawn must not fire after leaving
     if (keepCheckpoint == false) app.player.removeCheckpoint();
     app.player.setPosition({ x: 0, y: 0, z: 0 });
@@ -2443,8 +2447,31 @@ class LevelEditor {
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
   }
 
+  // A playtest was paused mid-run, its moved objects go back to their start once edited
+  runPaused() {
+    this.pausedRunRestored = new Set();
+  }
+
+  // The paused run resumed or restarted, so nothing is left out of place by it
+  runEnded() {
+    this.pausedRunRestored = null;
+  }
+
+  // Puts objects a paused run moved back at their start before they're edited, so edits (and saves) never keep where the run left them
+  restoreFromPausedRun(objects) {
+    if (this.pausedRunRestored == null || this.isEditorPaused() == false) return;
+    objects.forEach(object => {
+      if (object?.isCube !== true || this.pausedRunRestored.has(object)) return;
+      this.pausedRunRestored.add(object);
+      object.resetToOrigin();
+      object.updateMatrixWorld();
+      object.updateHelper();
+    });
+  }
+
   rewind() {
     // Full restart to a clean edit state: player at its origin, checkpoint cleared, no temp spawn override
+    this.runEnded();
     app.level.retryLevel(false, false);
     app.level.deselectLevel();
     app.levelEditor.detachControls();
@@ -2873,6 +2900,7 @@ class LevelEditor {
 
   attachControls(target) {
     if (!target) return;
+    this.restoreFromPausedRun([target]); // A multiselection's blocks were restored when it was made
     // Rotate mode with a custom pivot set: attach the gizmo to an invisible proxy at the pivot instead of the
     // object itself, then remap the real object from the proxy's rotation each frame (see updatePivotRotation()).
     var usePivotProxy = this.selectedMode === 'rotate' && this.customPivot != null && target === app.selectedObject && this.isMultiselectTransform() == false;
