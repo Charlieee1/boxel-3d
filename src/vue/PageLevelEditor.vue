@@ -4,6 +4,7 @@
   import Controls from './Controls.vue';
   import FancyPopup from './FancyPopup.vue';
   import PopupCommandPalette from './PopupCommandPalette.vue';
+  import PopupLayers from './PopupLayers.vue';
   import PopupSavedGroups from './PopupSavedGroups.vue';
   import ThemedIcon from './ThemedIcon.vue';
   import { themes } from '../js/Data.js';
@@ -40,6 +41,7 @@
   const hoveredBlockType = ref(null);
   const commandPaletteVisible = ref(false);
   const savedGroupsVisible = ref(false);
+  const layersVisible = ref(false);
   const SAVED_GROUP_EDITING_LABEL = 'Editing Saved Group (exit returns to level)';
 
   // Level editor keybind actions by Keybinds.js id, run by keydown and by the command palette
@@ -117,7 +119,8 @@
     editorToggleArrowFineControl: () => toggleSetting('levelEditor.arrowKeysFineControl'),
     editorToggleGrid: () => toggleSetting('levelEditor.visualGrid'),
     editorToggleDebugMode: () => app.level.showHelpers(toggleSetting('invalidatingSettings.hitboxes')), // Same as the Settings checkbox
-    editorSetSnap: () => openSetSnapPopup()
+    editorSetSnap: () => openSetSnapPopup(),
+    editorManageLayers: () => layersVisible.value = true
   };
 
   // Flips a boolean setting at a path like 'levelEditor.visualGrid' and applies it, returns the new value
@@ -177,6 +180,7 @@
     default: {
       static: true,
       friction: true,
+      controlFriction: false,
       text: true,
       color: true,
       opacity: true,
@@ -195,7 +199,7 @@
       'grapple': { text: false },
       'finish': { text: false },
       'reset': { friction: false, text: false },
-      'control': { friction: false, text: false },
+      'control': { friction: false, controlFriction: true, text: false },
       'power': { friction: false, text: false },
       'teleport': { friction: false },
       'player': { static: false, text: false, color: false, intangible: false },
@@ -717,8 +721,6 @@
   const propertyRevision = ref(0); // Bumped after property edits, which bypass selectedObject's reactivity
   const frictionPreview = ref(null); // Friction slider value while dragging, before it's applied
   const controlFrictionPreview = ref(null); // Platformer Friction slider value while dragging, before it's applied
-  const speedCapPreview = ref(null); // Direction Speed Cap slider value while dragging, before it's applied
-  const forceMultiplierPreview = ref(null); // Direction Force Multiplier slider value while dragging, before it's applied
 
   // Blocks a property edit applies to (a multiselect group's children instead of its selection box)
   function getPropertyTargets(property) {
@@ -910,45 +912,35 @@
     app.levelEditor.setObjectTransform(toRaw(selectedObject.value), property, axis, value);
   }
 
-  // Block Properties popup: the selected Control block's Platformer Friction, rounded for display
+  // Block Properties popup: applies the selected Gravity block's gravity strength
+  function updateGravityStrength(e) {
+    toRaw(selectedObject.value).setGravityStrength(e.target.value);
+    savePropertyEdit('Updated gravity strength');
+  }
+
+  // Left bar slider: the selected Control block's Platformer Friction, rounded for display
   function getControlFrictionValue() {
     propertyRevision.value;
     var value = controlFrictionPreview.value != null ? controlFrictionPreview.value : toRaw(selectedObject.value).getControlFriction();
     return Math.round(value * 100) / 100;
   }
 
-  // Block Properties popup: applies the selected Control block's Platformer Friction
+  // Applies the selected Control block's Platformer Friction (left bar slider and Block Properties popup)
   function updateControlFriction(e) {
     toRaw(selectedObject.value).setControlFriction(e.target.value);
     controlFrictionPreview.value = null;
     savePropertyEdit('Updated platformer friction');
   }
 
-  // Block Properties popup: the selected Direction block's Speed Cap, rounded for display
-  function getSpeedCapValue() {
-    propertyRevision.value;
-    var value = speedCapPreview.value != null ? speedCapPreview.value : toRaw(selectedObject.value).getSpeedCap();
-    return Math.round(value * 100) / 100;
-  }
-
   // Block Properties popup: applies the selected Direction block's Speed Cap
   function updateSpeedCap(e) {
     toRaw(selectedObject.value).setSpeedCap(e.target.value);
-    speedCapPreview.value = null;
     savePropertyEdit('Updated speed cap');
-  }
-
-  // Block Properties popup: the selected Direction block's Force Multiplier, rounded for display
-  function getForceMultiplierValue() {
-    propertyRevision.value;
-    var value = forceMultiplierPreview.value != null ? forceMultiplierPreview.value : toRaw(selectedObject.value).getForceMultiplier();
-    return Math.round(value * 100) / 100;
   }
 
   // Block Properties popup: applies the selected Direction block's Force Multiplier
   function updateForceMultiplier(e) {
     toRaw(selectedObject.value).setForceMultiplier(e.target.value);
-    forceMultiplierPreview.value = null;
     savePropertyEdit('Updated force multiplier');
   }
 
@@ -957,6 +949,24 @@
     propertyRevision.value;
     var value = frictionPreview.value != null ? frictionPreview.value : toRaw(selectedObject.value).getFriction();
     return Math.round(value * 100) / 100;
+  }
+
+  // Block Properties popup: the selected block's exact value from a getter like 'getFriction', for its textbox
+  function getExactValue(getter) {
+    propertyRevision.value;
+    return toRaw(selectedObject.value)[getter]();
+  }
+
+  // Block Properties popup textboxes: any real number goes to `apply`, an invalid one puts the current value back
+  function applyTypedNumber(e, getter, apply) {
+    var text = e.target.value.trim();
+    var value = Number(text);
+    if (text === '' || !Number.isFinite(value)) {
+      e.target.value = getExactValue(getter);
+      return;
+    }
+    e.target.value = value; // Normalised, since the setters parse with parseFloat
+    apply(e);
   }
 
   // Reset block properties popup: toggles a single reset flag for the selected reset block
@@ -1086,6 +1096,7 @@
     if (isSettingsOpen.value == true) return;
     if (commandPaletteVisible.value == true) return; // The palette handles its own keys
     if (savedGroupsVisible.value == true) return;
+    if (layersVisible.value == true) return;
 
     // Ignore keyboard shortcuts when typing in an input field
     const targetTagName = e?.target?.tagName;
@@ -1240,6 +1251,10 @@
             <a action="friction" title="Friction"><ThemedIcon class="icon-medium" src="./svg/friction.svg" /></a>
             <div class="slider"><input name="friction" type="range" min="-1" max="2" step="0.1" :value="getFrictionValue()" @input="frictionPreview = parseFloat($event.target.value)" @change="updateFriction($event)"><span class="value">{{ getFrictionValue() }}</span></div>
           </div>
+          <div v-if="isPropertyEnabled(selectedObject.getClass(), 'controlFriction')" class="item">
+            <a action="controlFriction" title="Platformer Friction"><ThemedIcon class="icon-medium" src="./svg/friction.svg" /></a>
+            <div class="slider"><input name="controlFriction" type="range" min="0" max="1" step="0.1" :value="getControlFrictionValue()" @input="controlFrictionPreview = parseFloat($event.target.value)" @change="updateControlFriction($event)"><span class="value">{{ getControlFrictionValue() }}</span></div>
+          </div>
           <div v-if="getPropertySource('opacity')" class="item item-medium">
             <a action="opacity" title="Opacity"><ThemedIcon class="icon-medium" src="./svg/opacity.svg" /></a>
             <div class="slider"><input name="opacity" type="range" min="0" max="1" step="0.01" :value="getPropertySource('opacity').getOpacity()" @change="updateOpacity($event)"></div>
@@ -1297,6 +1312,7 @@
     </FancyPopup>
     <PopupCommandPalette v-model="commandPaletteVisible" :commands="PALETTE_COMMANDS" />
     <PopupSavedGroups v-model="savedGroupsVisible" />
+    <PopupLayers v-model="layersVisible" />
     <FancyPopup v-model="levelPropertiesPopupVisible" title="Level Properties" class="level-properties-popup">
       <div class="level-properties">
         <div class="property-row">
@@ -1368,23 +1384,23 @@
         </div>
         <div class="property-row" v-if="isPropertyEnabled(selectedObject.getClass(), 'friction')">
           <span class="label">Friction</span>
-          <input type="range" min="-1" max="2" step="0.1" :value="getFrictionValue()" :disabled="selectedObject.isStatic()" @input="frictionPreview = parseFloat($event.target.value)" @change="updateFriction($event)">
-          <span class="value">{{ getFrictionValue() }}</span>
+          <input type="text" :value="getExactValue('getFriction')" :disabled="selectedObject.isStatic()" v-on:keyup.enter="$event.target.blur()" @change="applyTypedNumber($event, 'getFriction', updateFriction)">
         </div>
         <div class="property-row" v-if="selectedObject.getClass() === 'control'">
           <span class="label">Platformer Friction</span>
-          <input type="range" min="0" max="1" step="0.1" :value="getControlFrictionValue()" @input="controlFrictionPreview = parseFloat($event.target.value)" @change="updateControlFriction($event)">
-          <span class="value">{{ getControlFrictionValue() }}</span>
+          <input type="text" :value="getExactValue('getControlFriction')" v-on:keyup.enter="$event.target.blur()" @change="applyTypedNumber($event, 'getControlFriction', updateControlFriction)">
         </div>
         <div class="property-row" v-if="selectedObject.getClass() === 'direction'">
           <span class="label">Speed Cap</span>
-          <input type="range" min="0" max="10" step="0.1" :value="getSpeedCapValue()" @input="speedCapPreview = parseFloat($event.target.value)" @change="updateSpeedCap($event)">
-          <span class="value">{{ getSpeedCapValue() }}</span>
+          <input type="text" :value="getExactValue('getSpeedCap')" v-on:keyup.enter="$event.target.blur()" @change="applyTypedNumber($event, 'getSpeedCap', updateSpeedCap)">
         </div>
         <div class="property-row" v-if="selectedObject.getClass() === 'direction'">
           <span class="label">Force Multiplier</span>
-          <input type="range" min="-1" max="5" step="0.1" :value="getForceMultiplierValue()" @input="forceMultiplierPreview = parseFloat($event.target.value)" @change="updateForceMultiplier($event)">
-          <span class="value">{{ getForceMultiplierValue() }}</span>
+          <input type="text" :value="getExactValue('getForceMultiplier')" v-on:keyup.enter="$event.target.blur()" @change="applyTypedNumber($event, 'getForceMultiplier', updateForceMultiplier)">
+        </div>
+        <div class="property-row" v-if="selectedObject.getClass() === 'gravity'">
+          <span class="label">Gravity Strength</span>
+          <input type="text" :value="getExactValue('getGravityStrength')" v-on:keyup.enter="$event.target.blur()" @change="applyTypedNumber($event, 'getGravityStrength', updateGravityStrength)">
         </div>
         <div class="property-row" v-if="getPropertySource('deathBlock')">
           <span class="label">Death Block</span>

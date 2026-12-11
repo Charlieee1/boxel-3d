@@ -3,7 +3,6 @@
 # Level editor improvements
 - Plugins
 - Group modify (be able to change many models at once)
-- Gameplay/deco layers
 - Level editor camera while gameplay is running (player death does not restart level)
 - Level editor guide
 - Automatically reset (restart) level when making modifications

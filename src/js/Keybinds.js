@@ -76,7 +76,8 @@ export const KEYBIND_ACTIONS = [
   { id: 'editorToggleArrowFineControl', section: 'editor', label: 'Toggle Arrow Keys Fine Control', defaults: [null, null], palette: true, description: 'Arrow keys step 1 unit (1°) instead of following the snap', shorthand: 'afc' },
   { id: 'editorToggleGrid', section: 'editor', label: 'Toggle Grid', defaults: [null, null], palette: true, description: 'Show or hide the visual grid', shorthand: 'tgd' },
   { id: 'editorToggleDebugMode', section: 'editor', label: 'Toggle Debug Mode', defaults: [null, null], palette: true, description: 'Show or hide hitboxes (runs stop counting as verified)', shorthand: 'tdm' },
-  { id: 'editorSetSnap', section: 'editor', label: 'Set Editor Snap', defaults: [null, null], palette: true, description: 'Type an exact snap size for the editor', shorthand: 'ses' }
+  { id: 'editorSetSnap', section: 'editor', label: 'Set Editor Snap', defaults: [null, null], palette: true, description: 'Type an exact snap size for the editor', shorthand: 'ses' },
+  { id: 'editorManageLayers', section: 'editor', label: 'Manage Layers', defaults: [null, null], palette: true, description: 'Show or hide blocks by Z range', shorthand: 'ml' }
 ];
 
 const ACTIONS_BY_ID = Object.fromEntries(KEYBIND_ACTIONS.map(action => [action.id, action]));

@@ -77,7 +77,7 @@ class App {
     this.scene.onBeforeRender = (renderer, scene, camera) => {
       this.updateCameraFar(camera);
       this.player.syncLight();
-      if (this.isRenderGridActive()) this.renderGrid.begin(camera, this.getActiveEditorObjects());
+      if (this.isRenderGridActive()) this.renderGrid.begin(camera, this.getActiveEditorObjects(), this.getLayerHiddenFilter());
     };
     this.scene.onAfterRender = () => this.renderGrid.end();
 
@@ -472,12 +472,13 @@ class App {
     }
   }
 
-  updateGravity(angle) { // between -1, and 1 directionally
+  updateGravity(angle, strength = 1) { // between -1, and 1 directionally; strength multiplies the level's gravity (gravity blocks)
     var vector = this.util.getVectorFromAngle(angle);
     var gravity = app.engine.world.gravity;
     var scale = 1;
     gravity.x = vector.x;
     gravity.y = vector.y;
+    gravity.scale = 0.001 * app.level.gravity * strength; // Same as Level.setGravity at strength 1
 
     // Animate camera
     if (angle != null && app.cameraRotation == true) {
@@ -539,6 +540,11 @@ class App {
     return (this.state == 'level-editor' && this.levelEditor != null) ? this.levelEditor.getActiveObjects() : [];
   }
 
+  // Blocks hidden by editor layers, null when none are
+  getLayerHiddenFilter() {
+    return (this.state == 'level-editor' && this.levelEditor != null) ? this.levelEditor.getLayerHiddenFilter() : null;
+  }
+
   // Drops what the culling grids and caches still hold of a cleared level, so its blocks can be freed
   releaseLevelReferences() {
     this.renderGrid.clear();
@@ -555,7 +561,7 @@ class App {
       this.levelOrderVersion = this.level.staticVersion;
     }
     var order = this.levelOrder;
-    var objects = this.renderGrid.getVisibleObjects(this.camera, this.getActiveEditorObjects());
+    var objects = this.renderGrid.getVisibleObjects(this.camera, this.getActiveEditorObjects(), this.getLayerHiddenFilter());
     return objects.sort((a, b) => (order.has(a) ? order.get(a) : Infinity) - (order.has(b) ? order.get(b) : Infinity));
   }
 

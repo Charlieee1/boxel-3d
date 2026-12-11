@@ -53,7 +53,7 @@ The **Draw** tool (pencil) is active by default.
 | Checkpoint | Saves the respawn point |
 | Spike | Kills the player |
 | Resize | Sets the player's size to the block's size |
-| Direction | Pushes the player in the direction the block faces (strength and top speed set in Block Properties, section 9) |
+| Direction | Pushes the player in the direction the block faces |
 | Gravity | Rotates gravity to match the block's rotation |
 | Grapple | Switches the player to grapple mode (rope) |
 | Finish | Completes the level |
@@ -198,7 +198,7 @@ Only one of these can be active at a time. The top-right overlay shows which one
 3. **↑ / ↓** → move the highlight. **Enter** (or click) → run the highlighted command. **Esc** or clicking outside → close.
 4. Hover a command → a short description of what it does appears.
 
-Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Arrow Keys Fine Control, Grid and Debug Mode have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
+Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Manage Layers, Arrow Keys Fine Control, Grid and Debug Mode have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
 
 *Toggle Arrow Keys Fine Control*, *Toggle Grid* and *Toggle Debug Mode* flip and save the matching setting (**Arrow Keys Fine Control**, **Show Grid**, **Debug Mode**), same as its Settings checkbox. Debug Mode shows/hides hitboxes straight away, and while it's on, runs don't count as verified.
 
@@ -212,6 +212,7 @@ Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Arrow Keys Fi
 | `dw` | Toggle Fast Build: Draw |
 | `fd` | Toggle Fast Build: Full |
 | `hp` | Toggle Hover Preview |
+| `ml` | Manage Layers |
 | `tdm` | Toggle Debug Mode |
 | `tgd` | Toggle Grid |
 | `tn` | Toggle Fast Build: Thin |
@@ -325,6 +326,22 @@ The second block only has to overlap the first; it can stick out past its edges,
 
 Clicking empty space, clicking the same block, or **V** cancels. Tilted blocks (X/Y rotation) can't be cut.
 
+### Manage Layers (palette)
+Hides ranges of Z so you can work on the blocks behind them. No default key, but it can be bound in **Settings → Keybinds**.
+1. **P** → *Manage Layers* (or type `ml`) → a translucent *Layers* menu opens.
+2. Each row is one layer: a 3×2 dots handle (drag it to reorder rows), an eye button (*Visible*), a lower-end *Inclusive/Exclusive* dropdown, the lowest Z, the highest Z, an upper-end *Inclusive/Exclusive* dropdown, and a delete button.
+3. The wide **+** button at the bottom adds a layer. It starts visible and covers just the **Current Z** value.
+4. A button at the top right of the menu reads **Show All** and makes every layer visible; once all layers are visible it reads **Hide All** and hides every layer. It only appears when there is at least one layer.
+
+- A block is hidden only when at least one layer contains its Z and every layer containing it is hidden. Blocks in no layer are always shown. The player is never hidden.
+- Hiding only applies while editing, never during playtests or gameplay.
+- Hidden blocks can't be clicked, hover-previewed or marquee-selected. A selected block stays drawn until it's deselected.
+- Moving a block with the move gizmo snaps its Z to the nearest visible Z, ignoring the snap size. That is a range's exclusive end exactly, or the nearest whole number just past an inclusive end. Arrow keys moving along Z (3D arrow mode) skip past hidden ranges in the direction of the move, landing the same way (not on the snap grid).
+- **Current Z** isn't affected by layers.
+- A level with no layers saved starts with these default layers, all visible: `[0, 0]`, `[-56, 0)`, `(-∞, -56)`, `(0, 56]`, `(56, ∞)`. Square bracket = Inclusive end, round = Exclusive.
+- The lowest/highest Z boxes accept `inf`, `infinity` or `∞` (with an optional `-`) for an infinite end, and show it as `∞` / `-∞`.
+- Layers are a level property, saved in the level file's properties as a `layers` list with one object per layer holding all its settings (`visible`, `minInclusive`, `min`, `max`, `maxInclusive`; an infinite end is stored as `null`). They're always written on save, even when they're the defaults or empty. Every layer change (visibility, Show/Hide All, ends, Z values, add, delete, reorder) is an undo/redo step like other level properties (typing in a Z box is one step per box) and counts as an unsaved edit, so exiting prompts to save.
+
 ---
 
 ## 7. Toggles
@@ -374,6 +391,7 @@ Selecting a block shows its property buttons in the left toolbar.
 | Pin | Static (pinned) or affected by physics |
 | Color | Block colour |
 | Friction | Slider from -1 to 2 in steps of 0.1 (0 is ice, 1 is full grip). Disabled while pinned |
+| Platformer Friction (Control blocks only) | Same friction icon. Slider from 0 to 1 in steps of 0.1 with the value shown next to it. Works on static blocks too. Same value as the Platformer Friction textbox in the Block Properties popup, which accepts any real number |
 | Opacity | 0 (invisible) to 1 (solid) |
 | Text | Text for Tip and Teleport blocks |
 | Death Block (skull, Cube type only) | Touching it kills the player |
@@ -385,7 +403,7 @@ Not every block type has every control. The player has no Pin, Color or Intangib
 
 ### Block Properties popup (gear)
 
-Sets exact values. Each change applies immediately and is its own undo step. Rows only appear for block types that have them, same as the toolbar. Slider ranges are only what the editor offers: a level file can hold values outside them (except Opacity, always 0 to 1), and those load and play as written.
+Sets exact values. Each change applies immediately and is its own undo step. Rows only appear for block types that have them, same as the toolbar. Textbox rows accept any real number; the toolbar's slider ranges are only what it offers, and a level file can hold values outside them (except Opacity, always 0 to 1), and those load and play as written.
 
 | Row | Effect |
 |---|---|
@@ -394,10 +412,11 @@ Sets exact values. Each change applies immediately and is its own undo step. Row
 | Scale | X, Y, Z textboxes. Must be above 0 |
 | Color | Block colour |
 | Static | Same as Pin |
-| Friction | Same as the toolbar slider. Disabled while static |
-| Platformer Friction | Control only. Slider from 0 (default) to 1 in steps of 0.1; works while static too. 0 is normal control movement. Higher values slow the player down when they stop pressing toward their movement or press the opposite way, but never push them backwards. Works in the air too. The player gets the value of the last Control block touched |
-| Speed Cap | Direction only. Slider from 0 to 10 in steps of 0.1 (default 4, the player's normal top speed). The block's push stops while the player is moving faster than this; 0 means it never pushes |
-| Force Multiplier | Direction only. Slider from -1 to 5 in steps of 0.1 (default 1). Scales the push; negative values push the opposite way |
+| Friction | Textbox that accepts any real number (not limited to the toolbar slider's range). **Enter** or clicking away applies it; an invalid entry puts the current value back. Disabled while static |
+| Platformer Friction | Control only. Textbox that accepts any real number (default 0). **Enter** or clicking away applies it; an invalid entry puts the current value back. Works while static too. 0 is normal control movement. Higher values slow the player down when they stop pressing toward their movement or press the opposite way, but never push them backwards. Works in the air too. The player gets the value of the last Control block touched |
+| Speed Cap | Direction only. Textbox that accepts any real number (default 4, the player's normal top speed). **Enter** or clicking away applies it; an invalid entry puts the current value back. The block's push stops while the player is moving faster than this; 0 means it never pushes |
+| Force Multiplier | Direction only. Textbox that accepts any real number (default 1). **Enter** or clicking away applies it; an invalid entry puts the current value back. Scales the push; negative values push the opposite way |
+| Gravity Strength | Gravity only. Textbox that accepts any real number (default 1). **Enter** or clicking away applies it; an invalid entry puts the current value back. Touching the block sets gravity's direction (as before) and its strength to the level's Gravity (Level Properties) times this value; anything that resets gravity's direction (retry, death, Reset blocks with gravity reset) also puts the strength back to the level's Gravity. 0 means no gravity, negative values pull the opposite way |
 | Death Block | Cube type only |
 | Intangible | Checkbox. Same as the toolbar button |
 | Text | Tip and Teleport only |

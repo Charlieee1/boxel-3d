@@ -4,7 +4,9 @@ class Gravity extends Cube {
   constructor(options = {}) {
     super(options);
     this.body.class = 'gravity';
-    
+    this.gravityStrength = 1; // Multiplies the level's gravity strength while this block's gravity is active
+    this.gravityStrengthOrigin = 1;
+
     // Update hitbox behavior
     this.hitbox.isSensor = true;
     this.hitbox.class = 'sensor';
@@ -18,6 +20,33 @@ class Gravity extends Cube {
 
   setColors() {
     // Prevent setting colors
+  }
+
+  setGravityStrength(value, updateOrigin = true) {
+    if (updateOrigin == false) this.markModified();
+    var gravityStrength = parseFloat(value);
+    this.gravityStrength = isNaN(gravityStrength) ? 1 : gravityStrength;
+    if (updateOrigin == true) this.setGravityStrengthOrigin(this.gravityStrength);
+  }
+
+  setGravityStrengthOrigin(value) {
+    this.gravityStrengthOrigin = value;
+    this.markEdited();
+  }
+
+  getGravityStrength() {
+    return this.gravityStrength;
+  }
+
+  resetToOrigin() {
+    super.resetToOrigin();
+    this.setGravityStrength(this.gravityStrengthOrigin, false);
+  }
+
+  toJSON() {
+    var json = super.toJSON();
+    if (this.gravityStrength !== 1) json.gravityStrength = this.gravityStrength; // Only when not the default
+    return json;
   }
 
   addShapes(options) {

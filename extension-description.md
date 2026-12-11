@@ -10,20 +10,21 @@ No internet? No problem. Play offline to beat your high scores.
 Changelog:
 
 v2.9.4-m1.4.0
+- Fixed multiselection colour property modification
+- Fixed fast build bug
+- Fixed centre snap bugs
+- Fixed chain bug
+- Fixed grid bug
 - Added arrow keys controls to level editor
 - Added gravity property to levels
-- Fixed multiselection colour property modification
 - Added detailed block properties menu
 - Added platformer friction
 - Added proper block intangibility
 - Added saved object groups
 - Added object groups
-- Fixed fast build bug
-- Fixed centre snap bugs
-- Fixed chain bug
 - Added descriptions for level editor commands
 - Added direction block properties
-- Fixed grid bug
+- Added level editor layers
 
 v2.9.4-m1.3.1
 - Fixed level caching

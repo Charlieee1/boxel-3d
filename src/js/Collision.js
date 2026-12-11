@@ -112,7 +112,7 @@ class Collision {
               }
               else if (objectA.body.class == 'gravity') {
                 if (objectB.body.class ==  'player') {
-                  app.updateGravity(objectA.body.angle);
+                  app.updateGravity(objectA.body.angle, objectA.getGravityStrength());
                   app.assets.audio.play('teleport');
                 }
               }

@@ -172,8 +172,8 @@ class RenderGrid {
     return range;
   }
 
-  // Level objects the camera may see: statics in visible cells, plus moving and actively edited ones
-  getVisibleObjects(camera, extraObjects = []) {
+  // Level objects the camera may see: statics in visible cells, plus moving and actively edited ones; `isHidden` drops editor-hidden ones (not the edited ones)
+  getVisibleObjects(camera, extraObjects = [], isHidden = null) {
     var level = this.level;
     if (this.builtVersion !== level.staticVersion) {
       if (this.builtVersion == null) this.build();
@@ -182,7 +182,8 @@ class RenderGrid {
 
     var frame = ++this.frame;
     var visible = [];
-    var add = function(object) {
+    var add = function(object, isForced) {
+      if (isForced !== true && isHidden != null && isHidden(object)) return;
       if (object._renderFrame !== frame && object.parent === level) {
         object._renderFrame = frame;
         visible.push(object);
@@ -210,18 +211,18 @@ class RenderGrid {
     this.largeObjects.forEach(function(object) {
       if (_frustum.intersectsBox(object._renderGrid.box)) add(object);
     });
-    this.unboxed.forEach(add);
-    level.getDynamicObjects().forEach(add);
-    extraObjects.forEach(add);
+    this.unboxed.forEach(object => add(object));
+    level.getDynamicObjects().forEach(object => add(object));
+    extraObjects.forEach(object => add(object, true));
     return visible;
   }
 
   // Swaps the level's children for only what the camera can see, until end() restores them
-  begin(camera, extraObjects) {
+  begin(camera, extraObjects, isHidden = null) {
     this.end(); // A render that threw never restored the lists
     if (this.enabled == false) return;
     var level = this.level;
-    var visible = this.getVisibleObjects(camera, extraObjects);
+    var visible = this.getVisibleObjects(camera, extraObjects, isHidden);
     this.savedChildren = level.children;
     level.children = visible;
 

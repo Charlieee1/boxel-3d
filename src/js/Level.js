@@ -5,6 +5,7 @@ import { themes } from '../js/Data.js';
 import { convertLevel } from './LevelCompatibility.js';
 import { sanitizeLevelHtml } from './SafeHtml.js';
 import { Multiselection } from './Multiselection.js';
+import { getDefaultLayers, layersFromJSON, layersToJSON } from './EditorLayers.js';
 
 // Level file children with groups replaced by their blocks in order, `tree` (if given) gets the groups as nested arrays of block indices
 function flattenLevelChildren(children, tree = null) {
@@ -137,6 +138,7 @@ class Level extends Group {
     this.needsFullReset = true; // Next reset touches every child (level loaded or edited)
     this.staticVersion = 0; // Bumped whenever static objects are added, removed, moved or edited
     this.groups = []; // Outermost stored groups (Ctrl+G), editor-only: gameplay loads their blocks flat
+    this.editorLayers = getDefaultLayers(); // Editor-only z range layers (Manage Layers), see EditorLayers.js; not "layers", which Object3D uses for camera masks
     this.addEventListener('childadded', e => this.onChildAdded(e.child));
     this.addEventListener('childremoved', e => this.onChildRemoved(e.child));
   }
@@ -246,6 +248,7 @@ class Level extends Group {
     this.author = '';
     this.physics3d = '2d';
     this.setGravity(1);
+    this.editorLayers = getDefaultLayers();
     if (app.levelUIText) app.levelUIText.innerHTML = '';
     app.player.removeRope();
     // Clear the session-only "Set as start position" playtest override - never persisted, cleared on exit/level-switch.
@@ -627,7 +630,8 @@ class Level extends Group {
       levelUIText: this.levelUIText,
       author: this.author,
       '3dphysics': this.physics3d,
-      gravity: this.gravity
+      gravity: this.gravity,
+      layers: layersToJSON(this.editorLayers)
     };
     levelJSON.children = [];
     if (includeObjects == false) return levelJSON; // Level history stores objects on its own
@@ -671,6 +675,7 @@ class Level extends Group {
     this.author = properties.author || '';
     this.physics3d = properties['3dphysics'] || '2d';
     this.setGravity(typeof properties.gravity === 'number' ? properties.gravity : 1); // 0 is a valid strength
+    this.editorLayers = layersFromJSON(properties.layers);
     if (app.levelUIText) app.levelUIText.innerHTML = sanitizeLevelHtml(this.levelUIText); // Intentional: allows formatting HTML tags
   }
 
@@ -919,6 +924,7 @@ class Level extends Group {
     if (objectData.controlFriction != null && object.getClass() === 'control') object.setControlFriction(objectData.controlFriction, true);
     if (objectData.speedCap != null && object.getClass() === 'direction') object.setSpeedCap(objectData.speedCap, true);
     if (objectData.forceMultiplier != null && object.getClass() === 'direction') object.setForceMultiplier(objectData.forceMultiplier, true);
+    if (objectData.gravityStrength != null && object.getClass() === 'gravity') object.setGravityStrength(objectData.gravityStrength, true);
   }
 
   showTip(text) {

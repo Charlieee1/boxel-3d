@@ -5,6 +5,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
 import * as keybinds from './Keybinds.js';
 import { Multiselection } from './Multiselection.js';
+import { getVisibleZ, hasHiddenLayers, isZHidden } from './EditorLayers.js';
 
 // Scratch vector reused for world -> screen projection (multiselect marquee).
 const _screenVec = new Vector3();
@@ -178,6 +179,7 @@ class LevelEditor {
     });
     this.controlsTransform.addEventListener('objectChange', () => {
       this.controlsTransform.moved = true;
+      if (this.isMultiselectTransform() && this.selectedMode === 'translate') this.applyLayerSnap(this.controlsTransform.object); // Before the group follows it
       // Remap the whole selection as the group control block is dragged.
       if (this.isMultiselectTransform()) this.updateGroupTransform();
       // Rotating a single object around a custom pivot remaps it through the invisible pivot proxy instead.
@@ -186,6 +188,7 @@ class LevelEditor {
       else if (this.snapMode !== 'normal' && this.selectedMode === 'translate' && app.selectedObject) this.applyVertexSnapToSelection();
       // Same, for a scale drag - corrects scale (not position) since scale is symmetric about the object center.
       else if (this.snapMode !== 'normal' && this.selectedMode === 'scale' && app.selectedObject) this.applyVertexSnapToScale(app.selectedObject);
+      if (this.isMultiselectTransform() == false && this.selectedMode === 'translate' && app.selectedObject) this.applyLayerSnap(app.selectedObject); // After vertex snap, which may move z
       if (this.selectedMode === 'scale') this.applyBlockScaleLock(this.controlsTransform.object);
       if (app.selectedObject) app.selectedObject.updateHelper(); // Hitbox follows the drag in real time
       window.dispatchEvent(new CustomEvent('objectChange', { detail: app.selectedObject }));
@@ -859,7 +862,7 @@ class LevelEditor {
     var children = app.level.children;
     for (var i = 0; i < children.length; i++) {
       var obj = children[i];
-      if (obj.isCube !== true || obj === app.player) continue;
+      if (obj.isCube !== true || obj === app.player || this.isLayerHidden(obj)) continue;
       var corners = this.getScreenCorners(obj);
       // Any covered part of the block selects it; fall back to its centre if part of it is behind the camera
       if (corners == null) {
@@ -2556,6 +2559,7 @@ class LevelEditor {
     else {
       var vector = target[edit.property];
       var value = next(vector[edit.axis]);
+      if (edit.property === 'position' && edit.axis === 'z') value = getVisibleZ(app.level.editorLayers, value, dir); // Skips past hidden layers
       if (edit.property === 'scale') {
         value = Math.max(value, snapToLine ? amount : FREE_NUDGE_STEP); // Never collapse or turn inside out
         if (dir < 0 && value >= vector[edit.axis]) return false; // Already at the smallest size, shrinking mustn't grow it
@@ -2749,6 +2753,30 @@ class LevelEditor {
   // Called from the level-editor UI's "current Z" textbox; new blocks spawn here, and "0" resets to here.
   setCurrentZ(value) {
     this.currentZ = value;
+  }
+
+  // Whether layers hide the block while editing
+  isLayerHidden(object) {
+    return object !== app.player && isZHidden(app.level.editorLayers, object.position.z);
+  }
+
+  // Filter of blocks hidden by layers for culling and picking, null when nothing is hidden
+  getLayerHiddenFilter() {
+    if (this.isEditorPaused() == false || hasHiddenLayers(app.level.editorLayers) == false) return null;
+    return object => this.isLayerHidden(object);
+  }
+
+  // Translate snap: moves the object's z to the nearest visible z, ignoring the editor snap
+  applyLayerSnap(object) {
+    var z = getVisibleZ(app.level.editorLayers, object.position.z);
+    if (z === object.position.z) return;
+    object.position.z = z;
+    object.updateMatrixWorld();
+  }
+
+  // After the Manage Layers popup edits app.level.editorLayers
+  layersChanged() {
+    this.updateRender();
   }
 
   // The orbit's centre projected straight onto the z plane
