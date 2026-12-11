@@ -192,7 +192,7 @@ This is never saved with the level. It's cleared when you leave the level.
 
 ## 6. Modes
 
-Only one of these can be active at a time. The top-right overlay shows which one. **V** always cancels the active mode.
+Only one of these can be active at a time. The top-right overlay shows which one. **V** always cancels the active mode. With no mode active, **V** turns off a toggle instead (section 7).
 
 ### Command Palette (P)
 1. **P** → a translucent popup opens with a search bar and a list of commands (alphabetical when the search is empty).
@@ -352,6 +352,8 @@ Hides ranges of Z so you can work on the blocks behind them. No default key, but
 
 These stay on until pressed (or run) again, and work alongside everything else.
 
+**V** turns off one thing per press, so pressing it repeatedly turns everything off: the active mode (section 6) first, then Force Build, Hover Preview, 3D Arrow Keys (back to 2D), and finally the Erase tool (back to Draw). With a flip pending, **V** only cancels the flip. **V** never deselects.
+
 | Key | Overlay | When on |
 |---|---|---|
 | **N** | *Force Build* | Clicking a block places a new block there instead of selecting it. Shift+click colour copy is unavailable |
@@ -474,7 +476,7 @@ A textbox applies when you press **Enter** or leave it, and only changes that on
 | **M** | Multiselect: box select (press again to cancel). With a multiselection selected: deselect it and start a new box select |
 | **P** | Command palette: Fast/Thin/Draw Build, Chain, Cut Out, Hover Preview, Arrow Keys Fine Control, Grid, Debug Mode, plus most other press-once keys (section 6) |
 | **C** | Confirm / advance the active mode (Box Select: finish the box. Multiselection: deselect, keeping its changes) |
-| **V** | Cancel the active mode (Fast Build: step back first. Multiselection: undo everything since it was selected; see section 6) |
+| **V** | Cancel the active mode (Fast Build: step back first. Multiselection: undo everything since it was selected; see section 6), then one toggle per press: Force Build, Hover Preview, 3D Arrow Keys, Erase tool (section 7) |
 | **[** | Reset camera onto its orbit point at Z = 0 |
 | **]** | Set camera X/Y |
 | **Shift+arrows** / **Ctrl+arrows** (held) | Pan / rotate camera |

@@ -97,7 +97,7 @@
       if (app.levelEditor.canPerformEditorAction() || app.levelEditor.isMultiselectTransform()) toggleIntangible();
     },
     editorConfirm: () => { if (app.levelEditor.canConfirmAction()) app.levelEditor.confirmAction(); },
-    editorCancel: () => app.levelEditor.cancelAction(),
+    editorCancel: () => { if (app.levelEditor.cancelMode() == false && drawMode.value == 'erase') setDrawMode('draw'); }, // The eraser tool is the last mode turned off
     editorBlockTypePicker: () => app.levelEditor.enterSelectBlockTypeMode(),
     editorToggleMultiselect: () => app.levelEditor.toggleMultiselect(),
     editorFlipStart: () => app.levelEditor.armFlipChord(),
@@ -1115,13 +1115,15 @@
       }
       else {
         var action = null;
+        var isFlipCancelled = false;
 
         // A pending flip takes the next key: a flip key picks the plane, any other key lapses it and is handled normally
         if (app.levelEditor.chordPending !== null) {
           action = keybinds.findMatch(e, EDITOR_CHORD_ACTIONS);
           app.levelEditor.clearFlipChord();
+          isFlipCancelled = action == null && keybinds.findMatch(e, EDITOR_KEYDOWN_ACTIONS) === 'editorCancel'; // Cancel only lapses the flip
         }
-        if (action == null) action = keybinds.findMatch(e, EDITOR_KEYDOWN_ACTIONS);
+        if (action == null && isFlipCancelled == false) action = keybinds.findMatch(e, EDITOR_KEYDOWN_ACTIONS);
 
         if (action != null && (e.repeat !== true || NO_REPEAT_ACTIONS.includes(action) == false)) {
           e.preventDefault(); // Ex: Ctrl+S saving the page, or the palette key being typed into its search

@@ -3210,6 +3210,16 @@ class LevelEditor {
     if (this.exclusiveAction) this.exclusiveAction.cancel();
   }
 
+  // "V": turns off one mode per press, returns false when none of these was on
+  cancelMode() {
+    if (this.exclusiveAction) this.cancelAction();
+    else if (this.forceBuildEnabled) this.toggleForceBuild();
+    else if (this.hoverPreviewEnabled) this.toggleHoverPreview();
+    else if (this.arrowMode3d) this.setArrowMode3d(false);
+    else return false;
+    return true;
+  }
+
   // "A" (held) shows the block-type picker: hovering live-previews a type, releasing commits it with one history entry.
   enterSelectBlockTypeMode() {
     if (this.canPerformEditorAction() == false) return;

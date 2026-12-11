@@ -5,7 +5,6 @@
 - Group modify (be able to change many models at once)
 - Level editor camera while gameplay is running (player death does not restart level)
 - Level editor guide
-- Command to disable all tools/states (and when playtesting)
 
 # Settings
 - External resources
