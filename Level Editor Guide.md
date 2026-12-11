@@ -306,6 +306,8 @@ Groups are saved in the level file and come back when it's opened in the editor.
 
 **Ctrl+Z** in Fast, Thin or Draw Build undoes the latest block addition and the mode stays on: a block or stroke still in progress is discarded first, otherwise the last placed block (or stroke) is undone. **Ctrl+Shift+Z** redoes it (a block or stroke in progress is discarded first).
 
+In Fast, Thin or Draw Build, hold **X** (the Delete key, rebindable) and left-click a block to erase it, like the eraser (a grouped block erases its whole group). Each erase is one undo step. A click that drags the camera doesn't erase, and the block still being placed can't be erased this way (**V** discards it). While any of these modes is on, pressing **X** no longer deletes the selected block.
+
 **Settings → Level Editor → Draw Build Density** sets how many mouse moves pass between strip points (higher = fewer, longer strips).
 
 With **Centre Snap** on, Thin and Draw Build place strips by their end-centres, ready for Chain (section 7).
@@ -457,7 +459,7 @@ A textbox applies when you press **Enter** or leave it, and only changes that on
 | **Ctrl+Alt+C** | Copy the selected block / multiselection to Saved Groups (section 3) |
 | **Ctrl+Shift+V** | Open the Saved Groups grid: click to paste, drag to reorder, edit or delete |
 | **Ctrl+Alt+V** | Paste the first saved group |
-| **X** | Delete selected block / multiselection |
+| **X** | Delete selected block / multiselection. Held + left-click in Fast/Thin/Draw Build: erase the clicked block (section 6) |
 | **K** | Toggle Intangible (multiselection: for every block in it) |
 | **0** | Move selected block to Current Z |
 | **A** (held) | Block-type picker (arrows move the highlight) |

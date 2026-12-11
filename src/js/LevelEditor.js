@@ -259,6 +259,7 @@ class LevelEditor {
     this.drag = false;
     if (this.dragMove.enabled) this.dragMoveUp();
     else if (this.isMultiselectSelectionStage()) this.multiselectPointerUp(e);
+    else if (this.isFastBuildActive() && e.button === 0 && keybinds.isHeld('editorDelete', this.keys)) this.buildDeleteClick(e);
     else if (this.exclusiveAction?.name === 'fast-build') this.fastBuildPointerUp(e);
     else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerUp(e);
     else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerUp(e);
@@ -446,6 +447,23 @@ class LevelEditor {
     else if (action.stage == 'move') {
       this.setExclusiveActionStage('rotate');
     }
+  }
+
+  // Fast, thin or draw build is on
+  isFastBuildActive() {
+    return ['fast-build', 'thin-build', 'draw-build'].includes(this.exclusiveAction?.name);
+  }
+
+  // Fast, thin or draw build: holding the delete key and left-clicking erases the clicked block (not one still being placed)
+  buildDeleteClick(e) {
+    if (this.controlsOrbit.moved || this.isSnapped() == false) return; // A camera drag, not a click
+    var action = this.exclusiveAction;
+    var target = app.mouse.clickObject(e);
+    if (target == null || target === action.block || action.blocks?.includes(target)) return;
+    if (this.eraseTarget(e) == false) return;
+    this.detachControls();
+    app.levelHistory.save('Deleted object');
+    window.dispatchEvent(new CustomEvent('setSelectedObject'));
   }
 
   endFastBuild() {
@@ -1872,6 +1890,7 @@ class LevelEditor {
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
   }
 
+  // Whether something was erased
   eraseTarget(e) {
     var target = app.mouse.clickObject(e);
     if (target != null) {
@@ -1881,12 +1900,14 @@ class LevelEditor {
         if (outerGroup != null) {
           outerGroup.getBlocks().forEach(block => app.level.removeObject(block, true, false));
           app.level.deselectLevel();
-          return;
+          return true;
         }
         target.select(true);
         app.level.removeObject(target, true);
+        return true;
       }
     }
+    return false;
   }
 
   duplicateSelectedObject(offset = { x: 0, y: 0, z: 0 }) {

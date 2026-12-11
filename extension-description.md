@@ -26,6 +26,7 @@ v2.9.4-m1.4.0
 - Added descriptions for level editor commands
 - Added direction block properties
 - Added level editor layers
+- Added deleting blocks functionality to fast build
 
 v2.9.4-m1.3.1
 - Fixed level caching

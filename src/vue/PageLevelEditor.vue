@@ -84,7 +84,7 @@
     editorZoomIn: () => app.levelEditor.holdCameraKey('zoom', 0, 1),
     editorZoomOut: () => app.levelEditor.holdCameraKey('zoom', 0, -1),
     editorDuplicate: () => duplicateSelectedObject(),
-    editorDelete: () => app.levelEditor.deleteSelectedObject(),
+    editorDelete: () => { if (app.levelEditor.isFastBuildActive() == false) app.levelEditor.deleteSelectedObject(); }, // Fast builds hold it to erase clicked blocks
     editorCopyGroup: () => app.savedGroups.copySelection(),
     editorPasteGroup: () => {
       if (app.levelEditor.canPerformEditorAction() || app.levelEditor.isMultiselectTransform()) savedGroupsVisible.value = true;
