@@ -18,7 +18,7 @@ class Mouse {
 
     this.setTolerance();
     if (app.play == false) { app.levelEditor.mouseDown(e); }
-    else {
+    else if (app.levelEditor.isCameraUnlocked() == false) { // Camera-unlocked play: the mouse moves the camera, never the player
       var position = this.getPosition(e);
       app.player.jump(position);
       app.player.addRope(position);

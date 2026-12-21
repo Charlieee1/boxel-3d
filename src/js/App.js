@@ -365,10 +365,13 @@ class App {
   }
 
   updateCamera() {
-    this.camera.position.x = this.player.position.x;
-    this.camera.position.y = this.player.position.y + this.camera.tilt;
-    if (this.physicsLayers.isLayered()) this.camera.position.z = this.camera.position.zDefault + this.getCameraDepth(); // Follows the player between layers
-    this.camera.updateMatrixWorld();
+    // Camera-unlocked play keeps the editor camera, so only the event fires for anything following it
+    if (this.levelEditor == null || this.levelEditor.isCameraUnlocked() == false) {
+      this.camera.position.x = this.player.position.x;
+      this.camera.position.y = this.player.position.y + this.camera.tilt;
+      if (this.physicsLayers.isLayered()) this.camera.position.z = this.camera.position.zDefault + this.getCameraDepth(); // Follows the player between layers
+      this.camera.updateMatrixWorld();
+    }
 
     // Dispatch render event
     window.dispatchEvent(this.eventCameraUpdated);
@@ -482,7 +485,10 @@ class App {
     gravity.scale = 0.001 * app.level.gravity * strength; // Same as Level.setGravity at strength 1
 
     // Animate camera
-    if (angle != null && app.cameraRotation == true) {
+    if (app.levelEditor != null && app.levelEditor.isCameraUnlocked()) {
+      app.background.animateScale(1); // Camera-unlocked play: gravity must not roll the kept editor camera either
+    }
+    else if (angle != null && app.cameraRotation == true) {
       angle *= -1;
       scale = (Math.abs((angle + Math.PI) % (Math.PI)) / (Math.PI / 2)) + 1; // 0deg = 1, 90deg = 2
 
@@ -617,10 +623,12 @@ class App {
     app.timer.start();
     app.player.resumeRestart(); // Continue a death respawn held by the editor's pause (fresh starts already cancelled it)
 
-    // Adjust camera zoom and save a straight-on camera as the orbit reset state
-    app.camera.position.zDefault = app.level.zoom || app.storage.readSettings().invalidatingSettings.zoom;
-    app.camera.position.z = app.camera.position.zDefault;
-    app.saveOrbitState();
+    // Adjust camera zoom and save a straight-on camera as the orbit reset state, skipped while the editor camera is kept
+    if (app.levelEditor == null || app.levelEditor.isCameraUnlocked() == false) {
+      app.camera.position.zDefault = app.level.zoom || app.storage.readSettings().invalidatingSettings.zoom;
+      app.camera.position.z = app.camera.position.zDefault;
+      app.saveOrbitState();
+    }
 
     // Play jump sound
     this.assets.audio.play('jump');
@@ -784,8 +792,12 @@ class App {
     return settings.invalidatingSettings.teleportLines !== true;
   }
 
+  isCameraLockValid() {
+    return this.levelEditor == null || this.levelEditor.isCameraUnlocked() == false;
+  }
+
   isVerified() {
-    return this.isInputBufferValid() && this.isDebugValid() && this.isZoomValid() && this.isDeterministicValid() && this.isJumpIndicatorValid() && this.isTeleportLinesValid();
+    return this.isInputBufferValid() && this.isDebugValid() && this.isZoomValid() && this.isDeterministicValid() && this.isJumpIndicatorValid() && this.isTeleportLinesValid() && this.isCameraLockValid();
   }
 }
 

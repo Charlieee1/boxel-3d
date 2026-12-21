@@ -3,7 +3,6 @@
 # Level editor improvements
 - Plugins
 - Group modify (be able to change many models at once)
-- Level editor camera while gameplay is running (player death does not restart level)
 - Level editor guide
 - Player position arc trace
 - Shrink/grow block support

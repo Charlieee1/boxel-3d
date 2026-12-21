@@ -122,6 +122,7 @@
     editorSetSnap: () => openSetSnapPopup(),
     editorManageLayers: () => layersVisible.value = true,
     editorToggleTeleportVisualizer: () => app.level.showTeleportLines(app.level.teleportLines.visible !== true), // Visibility only, the Settings checkbox stays as it is
+    editorPlayWithoutCameraLock: () => playCurrentLevel({ cameraUnlocked: true }),
     editorResetState: () => {
       if (app.levelEditor.resetEditorState() == false) return;
       setDrawMode('draw'); // The eraser tool is page state, the rest is reset above
@@ -603,6 +604,7 @@
   }
 
   function pauseLevel() {
+    var wasCameraUnlocked = app.levelEditor.isCameraUnlocked(); // Its camera is already the editor's, so nothing is recovered below
     // Remember the gravity camera roll so resuming the run restores it
     if (app.play == true) {
       pausedCameraRoll = app.camera.rotation.z;
@@ -614,30 +616,35 @@
     app.levelEditor.setPlaytesting(false);
     app.level.deselectLevel();
     app.levelEditor.controlsOrbit.enabled = true;
-    app.levelEditor.controlsOrbit.reset();
-    app.levelEditor.controlsOrbit.target.copy(app.player.position);
-    app.updateCamera();
+    if (wasCameraUnlocked == false) {
+      app.levelEditor.controlsOrbit.reset();
+      app.levelEditor.controlsOrbit.target.copy(app.player.position);
+      app.updateCamera();
+    }
     app.background.visible = false;
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
   }
   
-  function playCurrentLevel() {
+  // `options.cameraUnlocked`: "Play Without Camera Lock" keeps the editor camera and leaves the mouse on it (the play button passes its click event, which has no such field)
+  function playCurrentLevel(options) {
     if (app.play == true) return; // Already playing: restarting the run is the rewind button's job
     var isResuming = pausedCameraRoll != null;
+    var isCameraUnlocked = options?.cameraUnlocked === true;
+    app.levelEditor.setCameraUnlocked(isCameraUnlocked); // Before startLevel and the camera setup below, which read it
     app.levelEditor.runEnded(); // The run moves objects again
     app.levelEditor.setPlaytesting(true);
     objectTypeVisible.value = false;
     app.background.visible = true;
     app.level.deselectLevel();
-    app.levelEditor.controlsOrbit.enabled = false;
-    app.levelEditor.controlsOrbit.reset();
+    app.levelEditor.controlsOrbit.enabled = isCameraUnlocked; // Camera-unlocked play keeps the editor camera movable
+    if (isCameraUnlocked == false) app.levelEditor.controlsOrbit.reset();
     app.levelEditor.controlsTransform.detach();
     app.levelEditor.controlsPutty.detach();
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
 
     // Resuming a paused run continues where it left off, so skip the fresh-start setup
     if (isResuming) {
-      app.camera.rotation.z = pausedCameraRoll;
+      if (isCameraUnlocked == false) app.camera.rotation.z = pausedCameraRoll; // The kept editor camera isn't rolled
       pausedCameraRoll = null;
       if (app.level.staticVersion !== pausedStaticVersion) app.physicsGrid.refresh(); // Blocks were edited while paused
     }

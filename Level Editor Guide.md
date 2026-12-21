@@ -179,6 +179,8 @@ Autosave can be turned on in **Settings → Level Editor → Autosave**.
 
 While playing: **A/D** or arrows move, **Space/W/↑/Enter** jump, **R** restarts the run, **C** respawns at your last checkpoint.
 
+The palette command *Play Without Camera Lock* starts the same run but keeps the editor camera and ignores the mouse (section 6).
+
 While paused, the first time you select, hover-preview (Hover Preview on), grab with **Q**, or box-select-and-transform a block (or the player) that the run moved, it jumps back to its start position and start state (e.g. the player's mode) before you edit it, so edits and saves never keep where the run left it. Objects you don't touch stay where the run left them, and **Play** continues the run.
 
 ### Start from a checkpoint (temporary)
@@ -200,13 +202,15 @@ Only one of these can be active at a time. The top-right overlay shows which one
 3. **↑ / ↓** → move the highlight. **Enter** (or click) → run the highlighted command. **Esc** or clicking outside → close.
 4. Hover a command → a short description of what it does appears.
 
-Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Manage Layers, Arrow Keys Fine Control, Grid, Debug Mode, Teleport Block Visualizer and Reset Editor State have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
+Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Manage Layers, Arrow Keys Fine Control, Grid, Debug Mode, Teleport Block Visualizer, Reset Editor State and Play Without Camera Lock have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
 
 *Toggle Arrow Keys Fine Control*, *Toggle Grid* and *Toggle Debug Mode* flip and save the matching setting (**Arrow Keys Fine Control**, **Show Grid**, **Debug Mode**), same as its Settings checkbox. Debug Mode shows/hides hitboxes straight away, and while it's on, runs don't count as verified.
 
 *Toggle Teleport Block Visualizer* is the exception: it only shows/hides the teleport lines for this editing session and leaves the **Toggle Teleport Block Visualizer** checkbox (**Settings → Graphics → Developer Tools**, off by default) as it is. The checkbox draws a thin cyan line from the centre of every teleport block to where it sends you, in the editor and while playing, and like Debug Mode it stops runs counting as verified. A teleport with a blank or unreadable destination draws no line, and a `#` in a coordinate keeps the block's own value for that axis, so the line only spans the axes that change. Leaving the level puts the lines back to whatever the checkbox says.
 
 *Reset Editor State* puts the editor back to how entering the level leaves it, without touching the level itself. It cancels whatever mode is running (Fast/Thin/Draw Build, Chain, Cut Out, the block-type picker), though a selected multiselection is confirmed rather than undone, so group edits are kept. It then clears a pending flip, held keys, **Q** drag-move, Force Build, Hover Preview, 3D Arrow Keys, the Erase tool, the putty arrow end and axis, snap (back to Off) and the scale lock (back to Unlocked), deselects everything with its gizmo, custom pivot and duplicate offset, and sets **Current Z** back to 0, the block type back to Cube and the tool back to Move. Hitboxes and the teleport lines go back to what their settings say. Your saved **Settings → Level Editor** values (snap size and the rest), the camera, the level's blocks and properties, and the undo history are all left alone, so an unwanted reset can't be undone but costs nothing either. It does nothing while a run is playing or a popup is open.
+
+*Play Without Camera Lock* starts a playtest exactly like **Play** (section 5) — same physics, same temporary start position — with two differences: the camera stays exactly where you left it instead of locking onto the player, and the mouse does nothing for gameplay. The view isn't recentred, the zoom isn't reset, a gravity block doesn't roll it, and orbiting stays on, so you can keep moving the camera around while the run plays. Everything is keyboard-only: cube and platformer play as normal from the keys, and the player still turns into a spider where the level says so, but its grapple never fires because clicking no longer reaches the player. A run played this way never counts as verified. The unlocked camera lasts for that run only: pausing or restarting ends it, and the next **Play** locks the camera onto the player again.
 
 **Fast searches:** typing one of these exactly always puts its command at the top:
 
@@ -219,6 +223,7 @@ Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Manage Layers
 | `fd` | Toggle Fast Build: Full |
 | `hp` | Toggle Hover Preview |
 | `ml` | Manage Layers |
+| `pwc` | Play Without Camera Lock |
 | `res` | Reset Editor State |
 | `tdm` | Toggle Debug Mode |
 | `tgd` | Toggle Grid |
@@ -482,7 +487,7 @@ A textbox applies when you press **Enter** or leave it, and only changes that on
 | **,** | Cycle snap: Off → Vertex → Centre |
 | **.** | Place rotation pivot |
 | **M** | Multiselect: box select (press again to cancel). With a multiselection selected: deselect it and start a new box select |
-| **P** | Command palette: Fast/Thin/Draw Build, Chain, Cut Out, Hover Preview, Arrow Keys Fine Control, Grid, Debug Mode, Teleport Block Visualizer, Reset Editor State, plus most other press-once keys (section 6) |
+| **P** | Command palette: Fast/Thin/Draw Build, Chain, Cut Out, Hover Preview, Arrow Keys Fine Control, Grid, Debug Mode, Teleport Block Visualizer, Reset Editor State, Play Without Camera Lock, plus most other press-once keys (section 6) |
 | **C** | Confirm / advance the active mode (Box Select: finish the box. Multiselection: deselect, keeping its changes) |
 | **V** | Cancel the active mode (Fast Build: step back first. Multiselection: undo everything since it was selected; see section 6), then one toggle per press: Force Build, Hover Preview, 3D Arrow Keys, Erase tool (section 7) |
 | **[** | Reset camera onto its orbit point at Z = 0 |

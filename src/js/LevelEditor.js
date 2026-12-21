@@ -134,6 +134,9 @@ class LevelEditor {
     this.pivotProxyTarget = null; // the real object being remapped through the proxy
     this.pivotProxySnapshot = null; // pivotProxyTarget's position/rotation at the start of the current drag
 
+    // "Play Without Camera Lock": the playtest keeps the editor camera and the mouse never reaches the player
+    this.cameraUnlocked = false;
+
     // Session-only "Set as start position" playtest override (checkpoint property panel button, see OriginPageLevelEditor.vue).
     this.tempSpawnPosition = null;
     this.tempSpawnRotation = null;
@@ -3173,6 +3176,15 @@ class LevelEditor {
 
   setPlaytesting(state) {
     this.isPlaytesting = state;
+    if (state == false) this.cameraUnlocked = false; // Camera-unlocked play ends with the playtest
+  }
+
+  setCameraUnlocked(state) {
+    this.cameraUnlocked = state === true;
+  }
+
+  isCameraUnlocked() {
+    return this.cameraUnlocked === true;
   }
 
   // Gates starting a new exclusive editor action: paused, no popup, and nothing else holding exclusiveAction.
@@ -3248,6 +3260,7 @@ class LevelEditor {
     this.controlsPutty.axis = 'X';
     this.controlsPutty.updateHelper(); // Its colour follows the axis
     this.setSnapMode('normal');
+    this.cameraUnlocked = false; // Already cleared when the playtest ended, cleared again in case it never ran
     this.blockScaleMode = 'free';
     this.setOrbitLeftEnabled(true);
     this.setOrbitRightEnabled(true);

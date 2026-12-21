@@ -35,6 +35,7 @@ v2.9.4-m1.4.0
 - Added deleting blocks functionality to fast build
 - Added teleport block visualizer
 - Added level editor reset state command
+- Added ability to play level with level editor camera
 
 v2.9.4-m1.3.1
 - Fixed level caching
