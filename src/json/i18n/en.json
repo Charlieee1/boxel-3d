@@ -178,6 +178,8 @@
       "quality": "Quality",
       "scale": "UI Scale",
       "show_fps": "Show FPS",
+      "teleport_visualizer": "Toggle Teleport Block Visualizer",
+      "teleport_visualizer_badge": "Verified badge requires the teleport block visualizer disabled",
       "title": "Graphics",
       "zoom": "Zoom",
       "zoom_badge": "Verified badge requires 180 zoom",

@@ -34,9 +34,6 @@
   - Hide normal visuals
 
 # QOL
-- Lines from teleport blocks to destinations
-  - For gameplay, invalidating toggle like debug mode
-  - For level editor, setting
 - Show only levels not completed by player in level select menu
 - Pre-load next level
 - Rewrite matter.js into rust

@@ -10,6 +10,7 @@
   const isDebugValid = ref(false);
   const isZoomValid = ref(false);
   const isJumpIndicatorValid = ref(false);
+  const isTeleportLinesValid = ref(false);
 
   function onChange(...args) {
     // Emit event to parent component
@@ -23,8 +24,13 @@
     app.level.showHelpers(props['settings'].invalidatingSettings.hitboxes);
   }
 
+  function showTeleportLines() {
+    app.level.showTeleportLines(props['settings'].invalidatingSettings.teleportLines);
+  }
+
   function onSettingsOpened() {
     isDebugValid.value = app.isDebugValid();
+    isTeleportLinesValid.value = app.isTeleportLinesValid();
     isZoomValid.value = app.isZoomValid();
     isJumpIndicatorValid.value = app.isJumpIndicatorValid();
     zoomDisabled.value = app.level.zoom !== undefined;
@@ -34,6 +40,7 @@
     isDebugValid.value = true;
     isZoomValid.value = true;
     isJumpIndicatorValid.value = true;
+    isTeleportLinesValid.value = true;
     zoomDisabled.value = false;
   }
 
@@ -41,6 +48,7 @@
   function onSettingsImported() {
     onSettingsOpened();
     app.level.showHelpers(app.storage.getSettings().invalidatingSettings.hitboxes);
+    app.level.showTeleportLines(app.storage.getSettings().invalidatingSettings.teleportLines);
   }
 
   // Run function after being mounted (visible)
@@ -134,6 +142,13 @@
         <label for="debug">
           <span v-if="!isDebugValid" class="material-symbols-rounded" :data-title="i18n.t('settings.graphics.debug_badge')">verified_off</span>
           <span>{{ i18n.t('settings.graphics.debug_mode') }}</span>
+        </label>
+      </div>
+      <div class="option">
+        <input type="checkbox" id="teleportVisualizer" data-setting="invalidatingSettings.teleportLines" :checked="settings.invalidatingSettings.teleportLines == true" @change="onChange('updateSettings', $event, null, showTeleportLines)">
+        <label for="teleportVisualizer">
+          <span v-if="!isTeleportLinesValid" class="material-symbols-rounded" :data-title="i18n.t('settings.graphics.teleport_visualizer_badge')">verified_off</span>
+          <span>{{ i18n.t('settings.graphics.teleport_visualizer') }}</span>
         </label>
       </div>
       <div class="option">

@@ -130,6 +130,8 @@ class Level extends Group {
     this.isLevel = true;
     this.helpers = new Group(); // Hitbox helpers of z=0 blocks, added to the scene next to the level
     this.helpers.visible = false;
+    this.teleportLines = new Group(); // Teleport block visualizer lines, added to the scene next to the level
+    this.teleportLines.visible = false;
     this.dynamicObjects = []; // Children that can move (or have no body), always reset and updated
     this.dynamicObjectsDirty = true;
     this.modifiedObjects = new Set(); // Static objects changed during play, the only statics a minimal reset touches
@@ -202,6 +204,7 @@ class Level extends Group {
     object.helper.visible = hitboxes; // New blocks follow debug mode
     this.helpers.visible = hitboxes;
     object.updateHelper();
+    if (this.teleportLines.visible && object.createLine) this.teleportLines.add(object.createLine()); // New teleport blocks follow the visualizer
   }
 
   removeObject(object, override = false, deselect = true) {
@@ -210,6 +213,7 @@ class Level extends Group {
       if (object != undefined) {
         World.remove(app.engine.world, object.body);
         if (object.helper) object.helper.removeFromParent();
+        if (object.removeLine) object.removeLine();
         this.remove(object);
         if (object !== app.player) this.disposeObject(object);
         if (deselect == true) this.deselectLevel();
@@ -276,6 +280,7 @@ class Level extends Group {
     var helpers = this.helpers.children.slice();
     this.helpers.children.length = 0;
     helpers.forEach(helper => detach(this.helpers, helper));
+    this.buildTeleportLines(false); // The next level rebuilds them from the setting
     this.children.length = 0;
     children.forEach(child => {
       detach(this, child);
@@ -748,6 +753,7 @@ class Level extends Group {
       object.updateHelper();
     });
     if (objects.length > 0) this.helpers.visible = hitboxes;
+    this.buildTeleportLines(app.storage.readSettings().invalidatingSettings.teleportLines === true); // Back to the setting, dropping any editor-only toggle
     this.deselectLevel();
   }
 
@@ -956,6 +962,21 @@ class Level extends Group {
     // Hidden helpers aren't kept in place, so reposition them and redraw now (the loop doesn't render while paused)
     this.updateHelpers();
     app.graphics.render();
+  }
+
+  // Teleport block visualizer: (re)builds the destination lines, or frees them - nothing is drawn or kept in step while it's off
+  buildTeleportLines(visible) {
+    this.teleportLines.visible = visible === true;
+    this.teleportLines.children.slice().forEach(line => line.block.removeLine());
+    if (visible !== true) return;
+    this.children.forEach(child => {
+      if (child.getClass && child.getClass() == 'teleport') this.teleportLines.add(child.createLine());
+    });
+  }
+
+  showTeleportLines(visible = true) {
+    this.buildTeleportLines(visible);
+    app.graphics.render(); // The loop doesn't render while paused
   }
 
   updateHelpers() {

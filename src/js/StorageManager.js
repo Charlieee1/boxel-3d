@@ -394,6 +394,7 @@ class StorageManager {
         inputBuffer: 0,
         jumpIndicator: false,
         saveInvalidRuns: false,
+        teleportLines: false,
         zoom: 180
       },
       graphics: {

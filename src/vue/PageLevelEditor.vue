@@ -120,7 +120,14 @@
     editorToggleGrid: () => toggleSetting('levelEditor.visualGrid'),
     editorToggleDebugMode: () => app.level.showHelpers(toggleSetting('invalidatingSettings.hitboxes')), // Same as the Settings checkbox
     editorSetSnap: () => openSetSnapPopup(),
-    editorManageLayers: () => layersVisible.value = true
+    editorManageLayers: () => layersVisible.value = true,
+    editorToggleTeleportVisualizer: () => app.level.showTeleportLines(app.level.teleportLines.visible !== true), // Visibility only, the Settings checkbox stays as it is
+    editorResetState: () => {
+      if (app.levelEditor.resetEditorState() == false) return;
+      setDrawMode('draw'); // The eraser tool is page state, the rest is reset above
+      currentZ.value = 0;
+      updateScaleLockRow();
+    }
   };
 
   // Flips a boolean setting at a path like 'levelEditor.visualGrid' and applies it, returns the new value

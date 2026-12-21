@@ -33,6 +33,8 @@ v2.9.4-m1.4.0
 - Added direction block properties
 - Added level editor layers
 - Added deleting blocks functionality to fast build
+- Added teleport block visualizer
+- Added level editor reset state command
 
 v2.9.4-m1.3.1
 - Fixed level caching

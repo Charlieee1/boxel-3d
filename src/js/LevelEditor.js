@@ -1332,7 +1332,11 @@ class LevelEditor {
   // ",": cycles vertex/end snapping mode 'normal' -> 'vertex' -> 'centre' -> 'normal' (see keybinds.md).
   // 'vertex': only vertex-vertex matching. 'centre': only end-centre-to-end-centre matching. Never both at once.
   cycleSnapMode() {
-    this.snapMode = this.snapMode === 'normal' ? 'vertex' : this.snapMode === 'vertex' ? 'centre' : 'normal';
+    this.setSnapMode(this.snapMode === 'normal' ? 'vertex' : this.snapMode === 'vertex' ? 'centre' : 'normal');
+  }
+
+  setSnapMode(mode) {
+    this.snapMode = mode;
     window.dispatchEvent(new CustomEvent('snapModeChanged', { detail: { mode: this.snapMode } }));
   }
 
@@ -3224,6 +3228,49 @@ class LevelEditor {
     else if (this.hoverPreviewEnabled) this.toggleHoverPreview();
     else if (this.arrowMode3d) this.setArrowMode3d(false);
     else return false;
+    return true;
+  }
+
+  // "Reset Editor State": every editor tool, mode and toggle back to how entering a level leaves them, the level and its history untouched
+  resetEditorState() {
+    if (this.isEditorPaused() == false || this.isEditorPopupOpen()) return false;
+    if (this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain') this.confirmMultiselectTransform(); // Its blocks keep their edits
+    else this.cancelAction(); // Fast/thin/draw build, chain, cut-out or the block-type picker, whichever holds the slot
+    this.clearFlipChord();
+    this.clearKeys(); // Also stops free nudges and held camera keys
+    this.disableDragMove();
+    if (this.forceBuildEnabled) this.toggleForceBuild();
+    if (this.hoverPreviewEnabled) this.toggleHoverPreview();
+    this.clearHoverPreview();
+    this.setArrowMode3d(false);
+    this.puttyArrowPoint = 'B';
+    this.controlsPutty.setKeyboardPoint(this.controlsPutty.pointB); // Matches puttyArrowPoint
+    this.controlsPutty.axis = 'X';
+    this.controlsPutty.updateHelper(); // Its colour follows the axis
+    this.setSnapMode('normal');
+    this.blockScaleMode = 'free';
+    this.setOrbitLeftEnabled(true);
+    this.setOrbitRightEnabled(true);
+    this.setOrbitInteractionEnabled(true);
+    app.level.deselectLevel();
+    this.detachControls();
+    this.clearCustomPivot();
+    this.clearDuplicateOffset();
+    app.selectedObject = null;
+    this.setCurrentZ(0);
+    this.selectedObjectType = 'cube';
+    this.setMode('translate');
+
+    // Editor-only visibility toggles go back to what their settings say
+    var settings = app.storage.readSettings();
+    app.level.showHelpers(settings.invalidatingSettings.hitboxes === true);
+    app.level.showTeleportLines(settings.invalidatingSettings.teleportLines === true);
+
+    // The page mirrors the tool, block type and current Z in its own fields, so let its listeners follow
+    window.dispatchEvent(new CustomEvent('setTransformMode', { detail: 'translate' }));
+    window.dispatchEvent(new CustomEvent('selectObjectType', { detail: { type: 'cube', checkNull: false, saveHistory: false } }));
+    window.dispatchEvent(new CustomEvent('setSelectedObject'));
+    this.updateRender();
     return true;
   }
 

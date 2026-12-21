@@ -68,6 +68,7 @@ class App {
     this.savedGroups = new SavedGroups();
     this.scene.add(this.level);
     this.scene.add(this.level.helpers);
+    this.scene.add(this.level.teleportLines);
     this.scene.add(this.player.light); // Out of the player so hiding it never changes the light count (see Player.syncLight)
 
     // Only bodies near moving ones are collision-checked, and only what the camera sees is drawn while playing
@@ -778,8 +779,13 @@ class App {
     return settings.invalidatingSettings.jumpIndicator !== true;
   }
 
+  isTeleportLinesValid() {
+    var settings = app.storage.readSettings();
+    return settings.invalidatingSettings.teleportLines !== true;
+  }
+
   isVerified() {
-    return this.isInputBufferValid() && this.isDebugValid() && this.isZoomValid() && this.isDeterministicValid() && this.isJumpIndicatorValid();
+    return this.isInputBufferValid() && this.isDebugValid() && this.isZoomValid() && this.isDeterministicValid() && this.isJumpIndicatorValid() && this.isTeleportLinesValid();
   }
 }
 

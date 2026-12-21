@@ -77,7 +77,9 @@ export const KEYBIND_ACTIONS = [
   { id: 'editorToggleGrid', section: 'editor', label: 'Toggle Grid', defaults: [null, null], palette: true, description: 'Show or hide the visual grid', shorthand: 'tgd' },
   { id: 'editorToggleDebugMode', section: 'editor', label: 'Toggle Debug Mode', defaults: [null, null], palette: true, description: 'Show or hide hitboxes (runs stop counting as verified)', shorthand: 'tdm' },
   { id: 'editorSetSnap', section: 'editor', label: 'Set Editor Snap', defaults: [null, null], palette: true, description: 'Type an exact snap size for the editor', shorthand: 'ses' },
-  { id: 'editorManageLayers', section: 'editor', label: 'Manage Layers', defaults: [null, null], palette: true, description: 'Show or hide blocks by Z range', shorthand: 'ml' }
+  { id: 'editorManageLayers', section: 'editor', label: 'Manage Layers', defaults: [null, null], palette: true, description: 'Show or hide blocks by Z range', shorthand: 'ml' },
+  { id: 'editorToggleTeleportVisualizer', section: 'editor', label: 'Toggle Teleport Block Visualizer', defaults: [null, null], palette: true, description: 'Show or hide lines from teleport blocks to their destinations, while editing only', shorthand: 'ttv' },
+  { id: 'editorResetState', section: 'editor', label: 'Reset Editor State', defaults: [null, null], palette: true, description: 'Put every editor tool, mode and toggle back to how entering the level leaves them', shorthand: 'res' }
 ];
 
 const ACTIONS_BY_ID = Object.fromEntries(KEYBIND_ACTIONS.map(action => [action.id, action]));
