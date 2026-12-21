@@ -156,6 +156,8 @@ class Collision {
                   z: isLayered ? (destination.z ?? objectB.position.z) : 0
                 }, false);
                 objectB.updateMatrixWorld();
+                objectB.updateHelper(); // Statics aren't updated per frame, so their hitbox helper would stay behind
+                app.renderGrid.refreshObject(objectB); // Statics are culled by their registered bounds, so re-bucket the moved one
 
                 // Only play sound for player
                 if (objectB.body.class ==  'player') {

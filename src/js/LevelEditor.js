@@ -1493,7 +1493,9 @@ class LevelEditor {
 
     var world = new Vector3();
     pointObj.getWorldPosition(world);
-    if (this.puttyPivot != null) return this.alignPuttyToPivot(pointObj, world, this.puttyPivot, true);
+    // Centre snap always matches end-centres, so derive the pivot here too when no drag set it (arrow-key moves have no dragstart)
+    var pivot = this.puttyPivot != null ? this.puttyPivot : this.getPuttyPivot(pointObj);
+    if (pivot != null) return this.alignPuttyToPivot(pointObj, world, pivot, true);
     var near = this.snapToNearestVertex(world, obj);
     if (near == null) return;
     this.placePuttyPoint(pointObj, near);
@@ -1595,6 +1597,11 @@ class LevelEditor {
     window.dispatchEvent(new CustomEvent('customPivotCleared'));
     // Falling back to the object's own origin/group bbox center needs a normal (non-proxy) re-attach.
     if (app.selectedObject) this.attachControls(app.selectedObject);
+  }
+
+  // Forgets the last shift+drag duplicate offset: only a manual select/deselect does, automatic selections keep it
+  clearDuplicateOffset() {
+    this.duplicateOffset.set(0, 16, 0);
   }
 
   ensurePivotMarker() {
@@ -1739,7 +1746,7 @@ class LevelEditor {
     // Vertex/end snap overrides the gizmo's built-in grid translation/scale snap while active (applied post-drag, see objectChange above).
     this.controlsTransform.setTranslationSnap(this.snapMode !== 'normal' ? null : app.mouse.snap);
     this.controlsTransform.setScaleSnap(this.snapMode !== 'normal' ? null : app.mouse.snap);
-    this.controlsTransform.setRotationSnap(app.mouse.snap > 1 ? (Math.PI / 12) : null); // 15 degrees or granular (null)
+    this.controlsTransform.setRotationSnap(app.mouse.snap > 1 ? (Math.PI / 12) * (app.mouse.snap / 8) : null); // 15 degrees at snap 8, scaling with the snap, or granular (null)
   }
 
   mouseMove(e) {
@@ -1805,11 +1812,13 @@ class LevelEditor {
             var outerGroup = isAltClick ? null : app.level.getOuterGroup(target);
             if (outerGroup != null) {
               this.clearCustomPivot(); // switching selection clears any custom pivot from the previous block
+              this.clearDuplicateOffset();
               this.selectMultiselection(outerGroup);
               return;
             }
             app.level.deselectLevel();
             this.clearCustomPivot(); // switching selection clears any custom pivot from the previous block
+            this.clearDuplicateOffset();
             app.selectedObject = target;
             app.selectedObject.select(true);
             this.attachControls(target);
@@ -1858,6 +1867,7 @@ class LevelEditor {
           app.level.deselectLevel();
           this.detachControls();
           this.clearCustomPivot(); // deselecting clears any custom pivot (see keybinds.md "." details)
+          this.clearDuplicateOffset();
           window.dispatchEvent(new CustomEvent('setSelectedObject'));
         }
       }
@@ -1887,6 +1897,7 @@ class LevelEditor {
     app.level.deselectLevel();
     this.detachControls();
     this.clearCustomPivot(); // deselecting clears any custom pivot (see keybinds.md "." details)
+    this.clearDuplicateOffset();
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
   }
 
@@ -2891,13 +2902,9 @@ class LevelEditor {
     }
     if (mergeKey === undefined) mergeKey = this.selectedMode === 'translate' ? this.getTranslateHistoryKey(target) : null;
 
-    // Update offset for duplication
+    // Update offset for duplication, kept until the user manually selects or deselects a block
     if (keybinds.isHeld('editorShiftModifier', this.keys)) {
       this.duplicateOffset.copy(target.position).sub(target.position0);
-    }
-    else {
-      // Reset duplication position
-      this.duplicateOffset.set(0, 16, 0);
     }
 
     // Add/remove the physics body based on the object's z depth

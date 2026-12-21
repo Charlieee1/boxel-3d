@@ -615,6 +615,7 @@
   }
   
   function playCurrentLevel() {
+    if (app.play == true) return; // Already playing: restarting the run is the rewind button's job
     var isResuming = pausedCameraRoll != null;
     app.levelEditor.runEnded(); // The run moves objects again
     app.levelEditor.setPlaytesting(true);

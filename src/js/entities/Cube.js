@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, LineSegments, Mesh, MeshPhongMaterial, PointLight } from 'three';
+import { Box3, BoxGeometry, Group, LineSegments, Mesh, MeshPhongMaterial, PointLight } from 'three';
 import { Bodies, Body, Sleeping, Vector, Vertices } from 'matter-js';
 import { Shapes } from './Shapes.js';
 
@@ -52,7 +52,7 @@ class Cube extends Mesh {
     // Add helper
     this.helper = new Group();
     this.helper.visible = options.debug;
-    this.addHelper(this.hitbox);
+    this.hitboxHelper = this.addHelper(this.hitbox);
 
     // Update properties from options
     this.name = this.uuid;
@@ -124,6 +124,23 @@ class Cube extends Mesh {
     var wireframe = new LineSegments(cube, new MeshPhongMaterial({ color: options.color, wireframe: true }));
     this.helper.add(wireframe);
     cube.translate(options.position.x, options.position.y, 0);
+    this.helperBox = null; // Cached bounds are stale once a part is added
+    return wireframe;
+  }
+
+  // World bounds of the hitbox helper, for render culling of blocks whose hitbox sticks out past their visual (ex: spike tips)
+  getHelperBox(target) {
+    if (this.helper == null || this.helper.children.length == 0) return null;
+    if (this.helperBox == null) {
+      this.helperBox = new Box3();
+      this.helper.children.forEach(child => {
+        if (child.geometry == null) return;
+        if (child.geometry.boundingBox == null) child.geometry.computeBoundingBox();
+        this.helperBox.union(child.geometry.boundingBox); // Helper geometry is unscaled, the helper mirrors the block's own transform
+      });
+    }
+    if (this.helperBox.isEmpty()) return null;
+    return target.copy(this.helperBox).applyMatrix4(this.matrixWorld);
   }
 
   setColors(color, updateOrigin = true) {
@@ -184,6 +201,7 @@ class Cube extends Mesh {
     if (this.getClass() === 'cube') {
       this.hitbox.isSensor = this.isDeathBlock;
       this.hitbox.class = this.isDeathBlock ? 'sensor' : 'hitbox';
+      this.hitboxHelper.material.color.set(this.isDeathBlock ? '#ff0000' : '#00ff00'); // Deadly hitboxes draw red like spike tips
     }
     if (updateOrigin == true) this.setDeathBlockOrigin(this.isDeathBlock);
   }

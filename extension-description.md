@@ -16,6 +16,12 @@ v2.9.4-m1.4.0
 - Fixed chain bug
 - Fixed grid bug
 - Fixed modified player pos/rotation bug
+- Fixed bug with hitboxes not showing
+- Fixed bug with hitboxes not being properly updated
+- Fixed bug with play button resetting level in editor
+- Fixed duplication bug
+- Fixed rotation snap
+- Fixed putty centre snap
 - Added arrow keys controls to level editor
 - Added gravity property to levels
 - Added detailed block properties menu

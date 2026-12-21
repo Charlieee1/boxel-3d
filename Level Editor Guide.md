@@ -78,12 +78,12 @@ Select a block → pick a tool → drag the gizmo.
 |---|---|---|
 | **T** or **G** | Move | Moves the block |
 | **S** | Scale | Resizes the block. Press **S** again to cycle the scale lock (below) |
-| **R** | Rotate | Rotates the block. Press **R** again to show/hide the X/Y axes |
+| **R** | Rotate | Rotates the block. Press **R** again to show/hide the X/Y axes. Dragging steps 15° × (**Editor Snap** ÷ 8), so 15° at the default snap of 8, 30° at 16 and 7.5° at 4; a snap of 1 or off turns free |
 | **F** | Putty | Drag an end point to stretch and turn the block, or drag its line to move it. Hold **Shift** while dragging an end to keep the angle and only change the length |
 | Hold **Q** | Drag-move | Grab any block under the cursor and slide it, no selection needed |
 
 - **Duplicate:** **D** → a copy appears one block above the original, and the copy is selected.
-- **Repeat a duplication:** hold **Shift** (either one) and drag a block with the Move gizmo → a copy is left behind at the start point. Then press **D** → another copy appears at that same offset. Repeat as needed. A normal drag without Shift resets **D** back to one block above.
+- **Repeat a duplication:** hold **Shift** (either one) and drag a block with the Move gizmo → a copy is left behind at the start point. Then press **D** → another copy appears at that same offset. Repeat as needed: every **D** keeps stepping by the same offset, because selecting the new copy doesn't forget it. The offset goes back to one block above (16 units up) when you select or deselect a block yourself: clicking a block, clicking a grouped block, clicking off, or deselecting with the keybind.
 - **Copy colour:** select block A → **Shift+click** block B → B gets A's colour, opacity and death-block setting.
 - **Flip:** press **B** → overlay shows *Flip (Pending)* → press **B** (flip vertical: upside down) or **N** (flip horizontal: mirrored left-right). Any other key cancels the flip.
 - **Intangible:** **K** → turns **Intangible** on/off for the selected block (section 9).
@@ -173,7 +173,7 @@ Autosave can be turned on in **Settings → Level Editor → Autosave**.
 
 | Button / key | Result |
 |---|---|
-| **Play** (▶) | Starts the level. If the run was paused, it continues where it stopped |
+| **Play** (▶) | Starts the level. If the run was paused, it continues where it stopped. Clicking it while the run is already playing does nothing, so a stray click can't throw the run away: use **Restart** (⏪) to start over |
 | **Pause** (⏸), or **Esc** / **E** while playing | Freezes the run and gives back the editor tools; camera moves to the player |
 | **Restart** (⏪) | Everything goes back to its start position, checkpoint cleared, run paused; the next **Play** starts fresh |
 
@@ -366,6 +366,8 @@ These stay on until pressed (or run) again, and work alongside everything else.
 **Thin/Draw Build in Centre Snap:** where you press and where you drag to become the strip's end-centres, not its end faces, so each end of the strip sticks out half its thickness past them. Both points snap to other blocks' end-centres (the same points Chain links). Draw Build strokes therefore overlap by one thickness at each joint with their end-centres meeting, so a drawn stroke can be chained straight away. With Vertex Snap or no snap, the strip's ends are its end faces.
 
 **Putty in Centre Snap:** dragging one end point snaps that end's end-centre (half the block's width in from the end point) to other blocks' end-centres, the same points Chain links, so the end point itself lands half a width past the matched point. The other end's end-centre stays exactly where it was (its end point swings around it), so a chain joint there stays linked; this also applies to moving an end point with the arrow keys. Dragging the whole line already matches end-centres. Putty along Z and Vertex Snap work as before.
+
+A squarish block (no more than twice as long as it is wide) has no separate end-centres of its own, so its putty end-centre, half a width in from the end point, isn't the same point Chain would use. Stretch it past twice its width before lining it up for a chain.
 
 **Editor Snap** (grid size) and **Show Grid** are in **Settings → Level Editor**.
 
