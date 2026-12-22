@@ -64,7 +64,7 @@ export const KEYBIND_ACTIONS = [
   { id: 'editorDeselect', section: 'editor', label: 'Deselect', defaults: ['Shift+KeyN', null], palette: true, description: 'Deselect the selected block or multiselection' },
   { id: 'editorResetCamera', section: 'editor', label: 'Reset Camera', defaults: ['BracketLeft', null], palette: true, description: 'Move the camera back onto its orbit point at Z = 0, unrotated' },
   { id: 'editorSetCameraPosition', section: 'editor', label: 'Set Camera Position', defaults: ['BracketRight', null], palette: true, description: 'Type an exact camera X/Y position' },
-  { id: 'editorCycleSnapMode', section: 'editor', label: 'Cycle Snap Mode', defaults: ['Comma', null], palette: true, description: 'Cycle snapping: grid, vertex, then centre' },
+  { id: 'editorCycleSnapMode', section: 'editor', label: 'Cycle Snap Mode', defaults: ['Comma', null], palette: true, description: 'Cycle snapping: grid, vertex, centre, then vertex-edge' },
   { id: 'editorPlacePivot', section: 'editor', label: 'Place Rotation Pivot', defaults: ['Period', null], palette: true, description: 'Click to set a custom point the selection rotates around' },
   { id: 'editorCommandPalette', section: 'editor', label: 'Command Palette', defaults: ['KeyP', null] },
   { id: 'editorToggleFastBuild', section: 'editor', label: 'Toggle Fast Build: Full', defaults: [null, null], palette: true, description: 'Click to place, then click through scale, rotate and move for each block', shorthand: 'fd' },

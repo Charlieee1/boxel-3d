@@ -121,7 +121,7 @@
     editorToggleDebugMode: () => app.level.showHelpers(toggleSetting('invalidatingSettings.hitboxes')), // Same as the Settings checkbox
     editorSetSnap: () => openSetSnapPopup(),
     editorManageLayers: () => layersVisible.value = true,
-    editorToggleTeleportVisualizer: () => app.level.showTeleportLines(app.level.teleportLines.visible !== true), // Visibility only, the Settings checkbox stays as it is
+    editorToggleTeleportVisualizer: () => app.level.toggleTeleportLines(), // Visibility only, the Settings checkbox stays as it is
     editorPlayWithoutCameraLock: () => playCurrentLevel({ cameraUnlocked: true }),
     editorResetState: () => {
       if (app.levelEditor.resetEditorState() == false) return;
@@ -281,7 +281,7 @@
     forceBuildRowActive = false;
   }
 
-  // Shows/hides the persistent "Vertex Snap"/"Centre Snap" row (","), same independent-of-the-stack mechanism as Force Build.
+  // Shows/hides the persistent "Vertex Snap"/"Centre Snap"/"Vertex-Edge Snap" row (","), same independent-of-the-stack mechanism as Force Build.
   let snapModeRowActive = false;
   let currentSnapModeLabel = null;
 
@@ -291,7 +291,7 @@
       snapModeRowActive = false;
       currentSnapModeLabel = null;
     }
-    var label = e.detail.mode === 'vertex' ? 'Vertex Snap' : e.detail.mode === 'centre' ? 'Centre Snap' : null;
+    var label = e.detail.mode === 'vertex' ? 'Vertex Snap' : e.detail.mode === 'centre' ? 'Centre Snap' : e.detail.mode === 'vertex-edge' ? 'Vertex-Edge Snap' : null;
     if (label) {
       addRow(label);
       currentSnapModeLabel = label;
@@ -1184,6 +1184,8 @@
     lastAutosaveTime = Date.now();
     autosaveInterval = setInterval(checkAutosave, 10000);
     onArrowMode3dChanged({ detail: { is3d: app.levelEditor.arrowMode3d } }); // Tab's state outlives the page
+    onSnapModeChanged({ detail: { mode: app.levelEditor.snapMode } }); // "," outlives the page too, so the row must announce it on mount
+    if (app.levelEditor.forceBuildEnabled) onForceBuildEnabled(); // Same for "N"'s state
 
     // Dispatch ready event to listeners
     window.dispatchEvent(new CustomEvent('pageMounted', { detail: 'level-editor' }));

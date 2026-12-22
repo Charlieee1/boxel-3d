@@ -84,7 +84,7 @@ Select a block → pick a tool → drag the gizmo.
 
 - **Duplicate:** **D** → a copy appears one block above the original, and the copy is selected.
 - **Repeat a duplication:** hold **Shift** (either one) and drag a block with the Move gizmo → a copy is left behind at the start point. Then press **D** → another copy appears at that same offset. Repeat as needed: every **D** keeps stepping by the same offset, because selecting the new copy doesn't forget it. The offset goes back to one block above (16 units up) when you select or deselect a block yourself: clicking a block, clicking a grouped block, clicking off, or deselecting with the keybind.
-- **Copy colour:** select block A → **Shift+click** block B → B gets A's colour, opacity and death-block setting.
+- **Copy colour:** select block A → **Shift+click** block B → B gets A's colour, opacity and death-block setting. Only a real click copies: Shift is also a drag modifier (putty angle lock, duplicate-while-dragging), so letting go over another block at the end of a gizmo drag, a putty drag or a camera drag copies nothing.
 - **Flip:** press **B** → overlay shows *Flip (Pending)* → press **B** (flip vertical: upside down) or **N** (flip horizontal: mirrored left-right). Any other key cancels the flip.
 - **Intangible:** **K** → turns **Intangible** on/off for the selected block (section 9).
 - **Exact position:** with a block selected, type `X, Y, Z` into the coordinates box → Enter.
@@ -99,10 +99,10 @@ The lock for single blocks is one editor-wide setting: it stays the same across 
 ### Custom rotation pivot
 1. Select a block (or a multiselection).
 2. Press **.** → overlay shows *Set Pivot*.
-3. Click anywhere → an orange marker appears there.
+3. Click anywhere (a left click that doesn't drag — pan or orbit the camera as much as you like first, the pivot stays armed and nothing is placed) → an orange marker appears there, snapped the same way block placement is: on grid snap it lands on the grid at your snap size, on Vertex, Centre or Vertex-Edge snap it jumps to the nearest block vertex, end-centre or edge point in range (and otherwise stays exactly where you clicked).
 4. Press **R** and rotate → the selection spins around the marker.
 
-The pivot stays for further rotations. It's removed when you deselect, select another block, or finish a move/scale/putty drag with the mouse (arrow keys keep it).
+The pivot stays for further rotations. It's removed when you leave Rotate for another tool, when you deselect, select another block, or finish a move/scale/putty drag with the mouse (arrow keys keep it). The marker is hidden while a playtest is running, since playing deselects everything, and comes back when you pause or stop.
 
 ### Arrow keys
 Select a block (or a multiselection, or hover a block with Hover Preview on) → pick a tool → press **←/→/↑/↓** → the block is edited with that tool, one step per press. Holding the key repeats the step.
@@ -114,7 +114,7 @@ Select a block (or a multiselection, or hover a block with Hover Preview on) →
 | Rotate | **←/→** rotate around Z (**→** = clockwise). **↑/↓** do nothing | **←/→** rotate around Y, **↑/↓** around X |
 | Putty | Moves the selected end point along X/Y | **↑/↓** move it along Z. **←/→** do nothing |
 
-- **Step size:** Move, Scale and Putty step to the next snap line (**Editor Snap**). Rotate steps 15° when the snap is above 1, otherwise 1°. Scale can't shrink below one step.
+- **Step size:** Move, Scale and Putty step to the next snap line (**Editor Snap**). Rotate turns by the same step as dragging the gizmo — 15° × (**Editor Snap** ÷ 8), so 15° at the default snap of 8, 30° at 16 and 7.5° at 4 — or 1° at a snap of 1, measured from the angle the block is already at rather than onto whole multiples. Scale can't shrink below one step.
 - **Snap 0 (free placement):** holding an arrow glides Move/Scale/Putty smoothly (16 units per second, in 1/32-unit steps) from press to release; a tap moves one 1/32 step. Rotate still steps.
 - **Arrow Keys Fine Control** (**Settings → Level Editor**, off by default): arrows step 1 unit (1° for Rotate) instead of following the snap. Mouse snapping is unaffected.
 - **Tab** switches between 2D and 3D for every tool. While 3D is on, the overlay shows *3D Arrow Keys*. It turns off by itself whenever nothing is selected or hover-previewed (saving and pressing **Play** both deselect).
@@ -206,9 +206,9 @@ Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Manage Layers
 
 *Toggle Arrow Keys Fine Control*, *Toggle Grid* and *Toggle Debug Mode* flip and save the matching setting (**Arrow Keys Fine Control**, **Show Grid**, **Debug Mode**), same as its Settings checkbox. Debug Mode shows/hides hitboxes straight away, and while it's on, runs don't count as verified.
 
-*Toggle Teleport Block Visualizer* is the exception: it only shows/hides the teleport lines for this editing session and leaves the **Toggle Teleport Block Visualizer** checkbox (**Settings → Graphics → Developer Tools**, off by default) as it is. The checkbox draws a thin cyan line from the centre of every teleport block to where it sends you, in the editor and while playing, and like Debug Mode it stops runs counting as verified. A teleport with a blank or unreadable destination draws no line, and a `#` in a coordinate keeps the block's own value for that axis, so the line only spans the axes that change. Leaving the level puts the lines back to whatever the checkbox says.
+*Toggle Teleport Block Visualizer* is the exception: it only shows/hides the teleport lines for this editing session and leaves the **Teleport Block Visualizer** checkbox (**Settings → Graphics → Developer Tools**, off by default) as it is. The checkbox draws a thin cyan line from the centre of every teleport block to where it sends you, in the editor and while playing, and like Debug Mode it stops runs counting as verified. A teleport with a blank or unreadable destination draws no line, and a `#` in a coordinate keeps the block's own value for that axis, so the line only spans the axes that change. Leaving the level puts the lines back to whatever the checkbox says.
 
-*Reset Editor State* puts the editor back to how entering the level leaves it, without touching the level itself. It cancels whatever mode is running (Fast/Thin/Draw Build, Chain, Cut Out, the block-type picker), though a selected multiselection is confirmed rather than undone, so group edits are kept. It then clears a pending flip, held keys, **Q** drag-move, Force Build, Hover Preview, 3D Arrow Keys, the Erase tool, the putty arrow end and axis, snap (back to Off) and the scale lock (back to Unlocked), deselects everything with its gizmo, custom pivot and duplicate offset, and sets **Current Z** back to 0, the block type back to Cube and the tool back to Move. Hitboxes and the teleport lines go back to what their settings say. Your saved **Settings → Level Editor** values (snap size and the rest), the camera, the level's blocks and properties, and the undo history are all left alone, so an unwanted reset can't be undone but costs nothing either. It does nothing while a run is playing or a popup is open.
+*Reset Editor State* puts the editor back to how entering the level leaves it, without touching the level itself. It cancels whatever mode is running (Fast/Thin/Draw Build, Chain, Cut Out, the block-type picker), though a selected multiselection is confirmed rather than undone, so group edits are kept. It then clears a pending flip, held keys, **Q** drag-move, Force Build, Hover Preview, 3D Arrow Keys, the Erase tool, the putty arrow end and axis, snap (back to Off) and the scale lock (back to Unlocked), deselects everything with its gizmo, custom pivot and duplicate offset, and sets **Current Z** back to 0, the block type back to Cube and the tool back to Move. Hitboxes and the teleport lines go back to what their settings say. Your saved **Settings → Level Editor** values (snap size and the rest), the camera, the level's blocks and properties, and the undo history are all left alone, so an unwanted reset can't be undone but costs nothing either. It does nothing while a run is playing or a popup is open. Leaving the level editor runs the same reset, so every tool, mode and toggle (snap included) starts fresh the next time you open a level.
 
 *Play Without Camera Lock* starts a playtest exactly like **Play** (section 5) — same physics, same temporary start position — with two differences: the camera stays exactly where you left it instead of locking onto the player, and the mouse does nothing for gameplay. The view isn't recentred, the zoom isn't reset, a gravity block doesn't roll it, and orbiting stays on, so you can keep moving the camera around while the run plays. Everything is keyboard-only: cube and platformer play as normal from the keys, and the player still turns into a spider where the level says so, but its grapple never fires because clicking no longer reaches the player. A run played this way never counts as verified. The unlocked camera lasts for that run only: pausing or restarting ends it, and the next **Play** locks the camera onto the player again.
 
@@ -339,7 +339,7 @@ Only blocks whose ends touch exactly are linked. Tilted blocks (X/Y rotation) ca
 
 The second block only has to overlap the first; it can stick out past its edges, e.g. a long thin block laid across a big one cuts a channel through it. It can't cover the whole first block.
 
-Clicking empty space, clicking the same block, or **V** cancels. Tilted blocks (X/Y rotation) can't be cut.
+Clicking empty space, clicking the same block, or **V** cancels. Only a left click that doesn't drag counts, so you can pan or orbit the camera freely while it's armed — a camera drag neither picks a block nor cancels. Tilted blocks (X/Y rotation) can't be cut.
 
 ### Manage Layers (palette)
 Hides ranges of Z so you can work on the blocks behind them. No default key, but it can be bound in **Settings → Keybinds**.
@@ -370,7 +370,11 @@ These stay on until pressed (or run) again, and work alongside everything else.
 | **N** | *Force Build* | Clicking a block places a new block there instead of selecting it. Shift+click colour copy is unavailable |
 | **P** → *Toggle Hover Preview* | — | Hovering a block shows its gizmo; drag it or use the arrow keys without selecting it (on a grouped block it attaches to the whole group and selects it, section 6). The gizmo only jumps to another block when the cursor moves or the camera keys move the camera (then the centre of the screen counts as the cursor), so a block you move from under a still cursor stays attached. Works in Multiselect's Box Select (section 6), but not while a multiselection is selected or during Chain's *Mark Anchors* stage |
 | **Tab** | *3D Arrow Keys* | Arrow keys edit in 3D (section 3). Turns off when nothing is selected |
-| **,** | *Vertex Snap* / *Centre Snap* | Cycles Off → Vertex Snap → Centre Snap → Off. Placed and dragged blocks snap to other blocks' corners (Vertex) or end-centres (Centre) instead of the grid |
+| **,** | *Vertex Snap* / *Centre Snap* / *Vertex-Edge Snap* | Cycles Off → Vertex Snap → Centre Snap → Vertex-Edge Snap → Off. Placed and dragged blocks snap to other blocks' corners (Vertex), end-centres (Centre) or edges (Vertex-Edge) instead of the grid |
+
+**Snapping a multiselection:** a selected multiselection snaps too, on all three transforms, matching its members' corners (or end-centres, or corners onto edges) against blocks outside the selection. Group rotation turns around the selection box's centre; the custom pivot applies to single blocks only.
+
+**Snapping while rotating:** with Vertex, Centre or Vertex-Edge snap on, dragging the Rotate gizmo's X, Y or Z ring turns the block freely and snaps it on as soon as an alignment comes within reach — the same angle the grid mode would have stepped by (15 degrees at Editor Snap 8). An alignment is an angle at which one of the block's corners (or end-centres, or a corner on another block's edge) lands on a target, so only targets sitting about as far from the centre of the turn as the corner is can be reached — how far away the other block is doesn't matter otherwise. The angle the drag started from never pulls the block back, so it is never stuck. This works for a single block, around a custom pivot (the block keeps orbiting the marker), and for a multiselection turning around its box centre. The free screen-space ring and arrow-key rotation don't snap.
 
 **End-centres:** a block that's more than twice as long as it is wide has an end-centre near each end. Other blocks use their middle. Centre Snap is how you line blocks up end to end for Chain.
 
@@ -379,6 +383,10 @@ These stay on until pressed (or run) again, and work alongside everything else.
 **Putty in Centre Snap:** dragging one end point snaps that end's end-centre (half the block's width in from the end point) to other blocks' end-centres, the same points Chain links, so the end point itself lands half a width past the matched point. The other end's end-centre stays exactly where it was (its end point swings around it), so a chain joint there stays linked; this also applies to moving an end point with the arrow keys. Dragging the whole line already matches end-centres. Putty along Z and Vertex Snap work as before.
 
 A squarish block (no more than twice as long as it is wide) has no separate end-centres of its own, so its putty end-centre, half a width in from the end point, isn't the same point Chain would use. Stretch it past twice its width before lining it up for a chain.
+
+**Vertex-Edge Snap:** corners snap onto other blocks' *edges*, not just their corners — the nearest point anywhere along one of a block's 12 edges, so a block can sit part-way along another's edge. A corner is simply the end of an edge, so corner-to-corner snapping still happens whenever a corner is the nearest point; it gets no preference, and a nearer mid-edge point wins. Edges follow rotated blocks. The custom rotation pivot (section 3) counts as one more corner to snap to in this mode, so you can place the orange marker and then line blocks up on it.
+
+**Snapping never leaves the axis you're dragging on:** when a drag can only move along some axes — a single-axis move arrow (X, Y or Z), one of the move gizmo's flat plane handles, or Putty with **Shift** held, which keeps the angle — snapping only changes what that drag could change itself. The other coordinates stay exactly where they were, and the nearest snap point is picked by how far away it is along the axes you can actually move on, so a corner that's only close in the direction you've locked out is ignored. A Shift-held putty end stays on its line, and because it can only travel along that line, how far the snap point sits off the line doesn't count against it — the end slides to where the line meets, or passes closest to, that corner, end-centre or edge.
 
 **Editor Snap** (grid size) and **Show Grid** are in **Settings → Level Editor**.
 
@@ -484,7 +492,7 @@ A textbox applies when you press **Enter** or leave it, and only changes that on
 | **B**, **B** / **B**, **N** | Flip vertical / horizontal |
 | **N** | Toggle Force Build |
 | **Shift+N** | Deselect (multiselection: ends it, keeping its changes as one undo step. Box Select: empty the box) |
-| **,** | Cycle snap: Off → Vertex → Centre |
+| **,** | Cycle snap: Off → Vertex → Centre → Vertex-Edge |
 | **.** | Place rotation pivot |
 | **M** | Multiselect: box select (press again to cancel). With a multiselection selected: deselect it and start a new box select |
 | **P** | Command palette: Fast/Thin/Draw Build, Chain, Cut Out, Hover Preview, Arrow Keys Fine Control, Grid, Debug Mode, Teleport Block Visualizer, Reset Editor State, Play Without Camera Lock, plus most other press-once keys (section 6) |

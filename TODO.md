@@ -12,12 +12,6 @@
   - Export icon fix
     - Export compact
 	- Export vanilla
-- Right triangle construction
-  - Select a right triangle then specify:
-    - Side lengths
-	- Angles
-  - Solver moves the blocks to the correct locations with correct scale and rotation to match constraints
-- Vertex-edge snap
 
 # Settings
 - External resources

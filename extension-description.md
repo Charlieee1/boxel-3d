@@ -36,6 +36,8 @@ v2.9.4-m1.4.0
 - Added teleport block visualizer
 - Added level editor reset state command
 - Added ability to play level with level editor camera
+- Added rotation pivot snap
+- Added new snap mode - vertex-edge
 
 v2.9.4-m1.3.1
 - Fixed level caching

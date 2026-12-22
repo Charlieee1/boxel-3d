@@ -25,7 +25,7 @@
   }
 
   function showTeleportLines() {
-    app.level.showTeleportLines(props['settings'].invalidatingSettings.teleportLines);
+    app.level.showTeleportLines();
   }
 
   function onSettingsOpened() {
@@ -48,7 +48,7 @@
   function onSettingsImported() {
     onSettingsOpened();
     app.level.showHelpers(app.storage.getSettings().invalidatingSettings.hitboxes);
-    app.level.showTeleportLines(app.storage.getSettings().invalidatingSettings.teleportLines);
+    app.level.showTeleportLines();
   }
 
   // Run function after being mounted (visible)

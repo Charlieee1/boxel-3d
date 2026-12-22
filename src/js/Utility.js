@@ -10,6 +10,12 @@ const _localCorners = [
   [-1,-1,-1], [1,-1,-1], [1,1,-1], [-1,1,-1],
   [-1,-1,1], [1,-1,1], [1,1,1], [-1,1,1]
 ];
+// The 12 cube edges as pairs of _localCorners indices (bottom ring, top ring, then the verticals).
+const _edgeCorners = [
+  [0,1], [1,2], [2,3], [3,0],
+  [4,5], [5,6], [6,7], [7,4],
+  [0,4], [1,5], [2,6], [3,7]
+];
 
 class Utility {
   constructor() {
@@ -48,6 +54,12 @@ class Utility {
     var points = this.getBlockEndPoints(obj);
     if (points.localEndCentres.length > 0) return { points: points.endCentres, locals: points.localEndCentres };
     return { points: [obj.position.clone()], locals: [{ x: 0, y: 0, z: 0 }] };
+  }
+
+  // A block's 12 world-space edges as vertex pairs, derived from the same corner vertices as vertex snapping - used by vertex-edge snapping.
+  getBlockEdges(obj) {
+    var vertices = this.getBlockEndPoints(obj).vertices;
+    return _edgeCorners.map(e => [vertices[e[0]], vertices[e[1]]]);
   }
 
   randomNumber(min, max) {

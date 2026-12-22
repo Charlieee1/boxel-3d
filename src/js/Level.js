@@ -132,6 +132,7 @@ class Level extends Group {
     this.helpers.visible = false;
     this.teleportLines = new Group(); // Teleport block visualizer lines, added to the scene next to the level
     this.teleportLines.visible = false;
+    this.teleportLinesOverride = null; // Editor "ttv" visibility override, null follows the setting
     this.dynamicObjects = []; // Children that can move (or have no body), always reset and updated
     this.dynamicObjectsDirty = true;
     this.modifiedObjects = new Set(); // Static objects changed during play, the only statics a minimal reset touches
@@ -280,7 +281,8 @@ class Level extends Group {
     var helpers = this.helpers.children.slice();
     this.helpers.children.length = 0;
     helpers.forEach(helper => detach(this.helpers, helper));
-    this.buildTeleportLines(false); // The next level rebuilds them from the setting
+    this.teleportLinesOverride = null; // A new level starts from the setting again
+    this.buildTeleportLines(false); // The next load syncs them back on
     this.children.length = 0;
     children.forEach(child => {
       detach(this, child);
@@ -666,6 +668,7 @@ class Level extends Group {
       objects.push(object);
     }
     if (tree.length > 0) this.setGroupTree(tree, objects);
+    this.syncTeleportLines();
   }
 
   importProperties(levelData) {
@@ -753,7 +756,7 @@ class Level extends Group {
       object.updateHelper();
     });
     if (objects.length > 0) this.helpers.visible = hitboxes;
-    this.buildTeleportLines(app.storage.readSettings().invalidatingSettings.teleportLines === true); // Back to the setting, dropping any editor-only toggle
+    this.syncTeleportLines();
     this.deselectLevel();
   }
 
@@ -906,7 +909,8 @@ class Level extends Group {
       app.updateGravity();
       app.resetScene();
       app.levelEditor.controlsOrbit.enabled = true;
-      app.levelEditor.controlsOrbit.reset();
+      if (app.isGameplayCamera()) app.levelEditor.controlsOrbit.reset(); // A kept editor camera stays where the user left it, like pausing a run
+
       app.background.visible = false;
       app.levelEditor.setPlaytesting(false); // Finish screen's continue goes back to editing
     }
@@ -974,9 +978,29 @@ class Level extends Group {
     });
   }
 
-  showTeleportLines(visible = true) {
-    this.buildTeleportLines(visible);
-    app.graphics.render(); // The loop doesn't render while paused
+  // Whether the visualizer should be drawn right now: the setting, or the editor's own toggle while that overrides it
+  shouldShowTeleportLines() {
+    if (this.teleportLinesOverride != null) return this.teleportLinesOverride === true;
+    return app.storage.readSettings().invalidatingSettings.teleportLines === true;
+  }
+
+  // Puts the lines in step with the current state - every state change calls this instead of setting visibility itself
+  syncTeleportLines() {
+    this.buildTeleportLines(this.shouldShowTeleportLines());
+  }
+
+  // Settings entry: a setting change drops the editor's own toggle, then draws now since the loop doesn't render while paused
+  showTeleportLines() {
+    this.teleportLinesOverride = null;
+    this.syncTeleportLines();
+    app.graphics.render();
+  }
+
+  // Editor "ttv": visibility only, kept until the setting changes or another level loads
+  toggleTeleportLines() {
+    this.teleportLinesOverride = this.shouldShowTeleportLines() !== true;
+    this.syncTeleportLines();
+    app.graphics.render();
   }
 
   updateHelpers() {

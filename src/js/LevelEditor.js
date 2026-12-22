@@ -45,6 +45,7 @@ const _cameraPanUp = new Vector3();
 const _cameraUpQuat = new Quaternion();
 const _cameraSpherical = new Spherical();
 const _worldUp = new Vector3(0, 1, 0);
+const _vectorCross = new Vector3(); // Scratch for the rotate snap's signed-angle test
 
 class LevelEditor {
   constructor(camera, domElement) {
@@ -104,6 +105,7 @@ class LevelEditor {
     this.hoverDragRestoreTo = null; // app.selectedObject value to restore once that borrowed drag ends
     this.puttyDragging = false; // DragControls exposes no public dragging flag, so track it ourselves
     this.puttyHovering = false; // Tracked from PuttyControls' hoveron/hoveroff, DragControls exposes no public getter
+    this.puttyLine = null; // World-space line a Shift-held (lockRotation) putty drag is confined to, captured at dragstart
 
     // "B,B"/"B,N" chord: flip the selection. First "B" arms indefinitely; a following B or N completes it.
     this.chordPending = null; // 'flip' while armed, else null
@@ -133,6 +135,7 @@ class LevelEditor {
     this.pivotProxy = null; // invisible Object3D the gizmo attaches to (in rotate mode) instead of the real object
     this.pivotProxyTarget = null; // the real object being remapped through the proxy
     this.pivotProxySnapshot = null; // pivotProxyTarget's position/rotation at the start of the current drag
+    this.rotationDragStart = null; // the gizmo object's orientation at the start of a rotate drag, for rotate snapping
 
     // "Play Without Camera Lock": the playtest keeps the editor camera and the mouse never reaches the player
     this.cameraUnlocked = false;
@@ -145,11 +148,12 @@ class LevelEditor {
     this.applyControlsModeState();
 
     // Putty constrols events
-    this.controlsPutty.addEventListener('dragstart', () => { this.controlsOrbit.enabled = false; this.puttyDragging = true; this.beginHoverDrag(); this.saveSelectedObject(); this.puttyPivot = this.getPuttyPivot(this.controlsPutty.activePoint); });
+    this.controlsPutty.addEventListener('dragstart', () => { this.controlsOrbit.enabled = false; this.puttyDragging = true; this.beginHoverDrag(); this.saveSelectedObject(); this.puttyPivot = this.getPuttyPivot(this.controlsPutty.activePoint); this.puttyLine = this.getPuttyDragLine(this.controlsPutty.activePoint); });
     this.controlsPutty.addEventListener('dragend', () => {
       this.controlsOrbit.enabled = true;
       this.puttyDragging = false;
       this.puttyPivot = null;
+      this.puttyLine = null;
       // Putty is a non-rotate transform - an actual drag clears the custom pivot (see keybinds.md "." details).
       if (this.controlsPutty.moved) this.clearCustomPivot();
       // During a group transform the attached object is the control block, not a real object - skip body-sync/save.
@@ -170,9 +174,10 @@ class LevelEditor {
     this.controlsPutty.addEventListener('hoveroff', () => { this.puttyHovering = false; });
 
     // Transform controls events
-    this.controlsTransform.addEventListener('mouseDown', () => { this.controlsOrbit.enabled = false; this.beginHoverDrag(); this.saveSelectedObject(); });
+    this.controlsTransform.addEventListener('mouseDown', () => { this.controlsOrbit.enabled = false; this.beginHoverDrag(); this.saveSelectedObject(); this.rotationDragStart = this.controlsTransform.object ? this.controlsTransform.object.quaternion.clone() : null; });
     this.controlsTransform.addEventListener('mouseUp', () => {
       this.controlsOrbit.enabled = true;
+      this.rotationDragStart = null;
       // A completed translate/scale drag (not rotate), single object or group, clears the custom pivot (see keybinds.md "." details).
       if (this.selectedMode !== 'rotate' && this.controlsTransform.moved) this.clearCustomPivot();
       // During a group transform the attached object is the control block, not a real object - skip body-sync/save.
@@ -192,6 +197,10 @@ class LevelEditor {
       else if (this.snapMode !== 'normal' && this.selectedMode === 'translate' && app.selectedObject) this.applyVertexSnapToSelection();
       // Same, for a scale drag - corrects scale (not position) since scale is symmetric about the object center.
       else if (this.snapMode !== 'normal' && this.selectedMode === 'scale' && app.selectedObject) this.applyVertexSnapToScale(app.selectedObject);
+      // Same, for a rotate drag - turns the block the extra angle that lands a matched point on its target, after any pivot remap above.
+      if (this.snapMode !== 'normal' && this.selectedMode === 'rotate' && app.selectedObject) this.applyVertexSnapToRotation();
+      // Same, for a multiselection transform - corrects the group control block once its members are placed.
+      if (this.snapMode !== 'normal' && this.isMultiselectTransform()) this.applyVertexSnapToGroup();
       if (this.isMultiselectTransform() == false && this.selectedMode === 'translate' && app.selectedObject) this.applyLayerSnap(app.selectedObject); // After vertex snap, which may move z
       if (this.selectedMode === 'scale') this.applyBlockScaleLock(this.controlsTransform.object);
       if (app.selectedObject) app.selectedObject.updateHelper(); // Hitbox follows the drag in real time
@@ -625,9 +634,9 @@ class LevelEditor {
       var near = this.snapToNearestVertex({ x: raw.x, y: raw.y, z: this.currentZ }, exclude, true);
       return near ? { x: near.x, y: near.y } : { x: raw.x, y: raw.y };
     }
-    if (this.snapMode === 'vertex') {
+    if (this.snapMode === 'vertex' || this.snapMode === 'vertex-edge') {
       // Vertex-snap fully replaces grid-snap here: start from the raw endpoint, then type-match the strip's
-      // own far end (the end actually being dragged) against other blocks' vertices.
+      // own far end (the end actually being dragged) against other blocks' vertices (or edges in 'vertex-edge').
       endX = raw.x;
       endY = raw.y;
       var delta = this.closestTypedFarEndSnap(origin.x, origin.y, endX, endY, this.currentZ, app.storage.readSettings().levelEditor.thinBuildThickness, exclude);
@@ -1332,10 +1341,11 @@ class LevelEditor {
 
   // ============================== "," Vertex/end snapping ==============================
 
-  // ",": cycles vertex/end snapping mode 'normal' -> 'vertex' -> 'centre' -> 'normal' (see keybinds.md).
-  // 'vertex': only vertex-vertex matching. 'centre': only end-centre-to-end-centre matching. Never both at once.
+  // ",": cycles vertex/end snapping mode 'normal' -> 'vertex' -> 'centre' -> 'vertex-edge' -> 'normal' (see keybinds.md).
+  // 'vertex': only vertex-vertex matching. 'centre': only end-centre-to-end-centre matching. 'vertex-edge': vertices
+  // onto other blocks' edges (a vertex is just an edge endpoint, with no preference) and onto the custom pivot. Never two at once.
   cycleSnapMode() {
-    this.setSnapMode(this.snapMode === 'normal' ? 'vertex' : this.snapMode === 'vertex' ? 'centre' : 'normal');
+    this.setSnapMode(this.snapMode === 'normal' ? 'vertex' : this.snapMode === 'vertex' ? 'centre' : this.snapMode === 'centre' ? 'vertex-edge' : 'normal');
   }
 
   setSnapMode(mode) {
@@ -1343,11 +1353,56 @@ class LevelEditor {
     window.dispatchEvent(new CustomEvent('snapModeChanged', { detail: { mode: this.snapMode } }));
   }
 
+  // ============================== Movement constraints for snapping ==============================
+  // A constraint is { axes: 'X'|'XY'|... } for a gizmo handle, or { direction } for a Shift-locked putty drag; null is free.
+
+  // The axes a translate gizmo drag can move along, or null when the free (centre) handle is dragged
+  getTranslateAxes() {
+    var axis = this.controlsTransform.axis;
+    return axis == null || axis === 'XYZ' ? null : { axes: axis };
+  }
+
+  // The world-space line a Shift-held (lockRotation) putty drag is confined to - PuttyControls anchors a line drag on pointA
+  getPuttyDragLine(pointObj) {
+    var putty = this.controlsPutty;
+    if (pointObj == null || putty.object == null) return null;
+    var a = putty.pointA.getWorldPosition(new Vector3());
+    var b = putty.pointB.getWorldPosition(new Vector3());
+    var direction = b.clone().sub(a);
+    if (direction.lengthSq() < 1e-12) return null;
+    return { direction: direction.normalize(), anchor: pointObj === putty.pointA ? b : a };
+  }
+
+  // The constraint currently limiting a putty drag, or null while rotation is free
+  getPuttyConstraint() {
+    return this.controlsPutty.lockRotation ? this.puttyLine : null;
+  }
+
+  // Distance between two points measured only along what the drag can move, so a candidate that's only near on a frozen axis doesn't win
+  constrainedDistance(from, to, constraint) {
+    var dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+    if (constraint == null) return Math.hypot(dx, dy, dz);
+    if (constraint.direction) return Math.abs(dx * constraint.direction.x + dy * constraint.direction.y + dz * constraint.direction.z);
+    return Math.hypot(constraint.axes.includes('X') ? dx : 0, constraint.axes.includes('Y') ? dy : 0, constraint.axes.includes('Z') ? dz : 0);
+  }
+
+  // `to` pulled back to what the drag can actually reach from `from`: frozen axes keep `from`'s value, a locked putty drag stays on its line
+  constrainPoint(from, to, constraint) {
+    var delta = new Vector3(to.x - from.x, to.y - from.y, to.z - from.z);
+    if (constraint != null) {
+      if (constraint.direction) { var along = delta.dot(constraint.direction); delta.copy(constraint.direction).multiplyScalar(along); }
+      else delta.set(constraint.axes.includes('X') ? delta.x : 0, constraint.axes.includes('Y') ? delta.y : 0, constraint.axes.includes('Z') ? delta.z : 0);
+    }
+    return new Vector3(from.x + delta.x, from.y + delta.y, from.z + delta.z);
+  }
+
   // Nearest vertex/end-center among every other block, within a tolerance relative to grid size; null if none in range.
-  // Candidates are restricted to `this.snapMode`: only vertices when 'vertex', only end-candidates when 'centre'.
+  // Candidates are restricted to `this.snapMode`: only vertices when 'vertex', only end-candidates when 'centre',
+  // the closest point on each edge (plus the custom pivot) when 'vertex-edge'.
   // ignoreZ: exclude Z from the distance/tolerance check (for callers that don't want the matched Z, e.g. snapPoint
   // with snapZ=false) - otherwise a fixed build-height point would consume the whole tolerance in Z alone.
-  snapToNearestVertex(point, exclude, ignoreZ = false) {
+  // constraint: limits which coordinates the caller can move, so the nearest candidate is ranked along those only.
+  snapToNearestVertex(point, exclude, ignoreZ = false, constraint = null) {
     var tolerance = app.BOX_SIZE * 0.5; // reasonable snap radius relative to the grid unit
     var best = null, bestDist = tolerance;
     var children = app.level.children;
@@ -1357,27 +1412,70 @@ class LevelEditor {
       var candidates;
       if (this.snapMode === 'vertex') candidates = app.util.getBlockEndPoints(obj).vertices;
       else if (this.snapMode === 'centre') candidates = app.util.getBlockEndCandidates(obj).points;
+      else if (this.snapMode === 'vertex-edge') candidates = app.util.getBlockEdges(obj).map(e => this.closestPointOnSegmentForDrag(point, e[0], e[1], ignoreZ, constraint));
       else candidates = [];
       for (var j = 0; j < candidates.length; j++) {
         var c = candidates[j];
         var d = ignoreZ ? Math.hypot(point.x - c.x, point.y - c.y) : Math.hypot(point.x - c.x, point.y - c.y, point.z - c.z);
-        if (d < bestDist) { bestDist = d; best = c; }
+        var rank = constraint == null ? d : this.constrainedDistance(point, c, constraint); // A constrained drag ranks along what it can move
+        if (rank < bestDist && this.isSnapInReach(d, tolerance, constraint)) { bestDist = rank; best = c; }
       }
     }
+    // The custom pivot counts as a vertex in vertex-edge mode
+    if (this.snapMode === 'vertex-edge' && this.customPivot != null) {
+      var pivot = new Vector3(this.customPivot.x, this.customPivot.y, this.customPivot.z);
+      var dp = ignoreZ ? Math.hypot(point.x - pivot.x, point.y - pivot.y) : Math.hypot(point.x - pivot.x, point.y - pivot.y, point.z - pivot.z);
+      var rankp = constraint == null ? dp : this.constrainedDistance(point, pivot, constraint);
+      if (rankp < bestDist && this.isSnapInReach(dp, tolerance, constraint)) { bestDist = rankp; best = pivot; }
+    }
     return best;
+  }
+
+  // Closest point on the segment a-b to `point`; ignoreZ solves it in the XY plane and keeps the point's own z
+  // The spot on edge a-b a line-locked drag can actually reach: the point on the segment closest to the line the
+  // drag is confined to (through `point`), not the one closest to where the block sits now. Falls back to the plain
+  // nearest point when there is no line constraint, or the edge runs parallel to it.
+  closestPointOnSegmentForDrag(point, a, b, ignoreZ, constraint) {
+    if (constraint == null || constraint.direction == null) return this.closestPointOnSegment(point, a, b, ignoreZ);
+    var dir = constraint.direction;
+    var edge = new Vector3(b.x - a.x, b.y - a.y, b.z - a.z);
+    var from = new Vector3(point.x - a.x, point.y - a.y, point.z - a.z);
+    var denominator = Math.pow(edge.dot(dir), 2) - edge.lengthSq();
+    if (Math.abs(denominator) < 1e-9) return this.closestPointOnSegment(point, a, b, ignoreZ);
+    var t = (from.dot(dir) * edge.dot(dir) - from.dot(edge)) / denominator;
+    t = Math.min(1, Math.max(0, t));
+    return new Vector3(a.x + edge.x * t, a.y + edge.y * t, a.z + edge.z * t);
+  }
+
+  // Whether a candidate is close enough to snap to. A line-locked drag can never close the gap perpendicular to its
+  // line, so only how far it must travel along the line counts (that is the rank) - every other drag uses full distance.
+  isSnapInReach(distance, tolerance, constraint) {
+    if (constraint != null && constraint.direction != null) return true;
+    return distance < tolerance;
+  }
+
+  closestPointOnSegment(point, a, b, ignoreZ = false) {
+    var abx = b.x - a.x, aby = b.y - a.y, abz = ignoreZ ? 0 : b.z - a.z;
+    var lengthSq = abx * abx + aby * aby + abz * abz;
+    if (lengthSq < 1e-12) return new Vector3(a.x, a.y, ignoreZ ? point.z : a.z);
+    var t = (point.x - a.x) * abx + (point.y - a.y) * aby + (ignoreZ ? 0 : (point.z - a.z) * abz);
+    t = Math.min(1, Math.max(0, t / lengthSq));
+    return new Vector3(a.x + abx * t, a.y + aby * t, ignoreZ ? point.z : a.z + abz * t);
   }
 
   // Closest vertex/end-centre PAIR between `obj`'s own 8 vertices/6 end-centres and every other block's -
   // restricted to the current `this.snapMode`: only the vertex-vertex pass runs in 'vertex' mode, only the
   // centre-centre pass runs in 'centre' mode (never both), within a tolerance relative to grid size; null if
   // none in range. Shared by translate/Q-drag/scale vertex snapping (see keybinds.md ",").
-  closestVertexSnapMatch(obj) {
+  // constraint: limits which coordinates the caller can move, so the closest pair is ranked along those only.
+  closestVertexSnapMatch(obj, constraint = null) {
     var tolerance = app.BOX_SIZE * 0.5; // reasonable snap radius relative to the grid unit
     var matchVertices = this.snapMode === 'vertex';
     var matchCentres = this.snapMode === 'centre';
-    var moving = matchVertices ? app.util.getBlockEndPoints(obj) : null;
+    var matchEdges = this.snapMode === 'vertex-edge'; // The block's vertices against other blocks' edges
+    var moving = matchVertices || matchEdges ? app.util.getBlockEndPoints(obj) : null;
     var movingEnds = matchCentres ? app.util.getBlockEndCandidates(obj) : null;
-    var movingVertices = matchVertices ? moving.vertices.map((p, i) => ({ point: p, local: moving.localVertices[i] })) : [];
+    var movingVertices = matchVertices || matchEdges ? moving.vertices.map((p, i) => ({ point: p, local: moving.localVertices[i] })) : [];
     var movingCentres = matchCentres ? movingEnds.points.map((p, i) => ({ point: p, local: movingEnds.locals[i] })) : [];
 
     var best = null, bestDist = tolerance;
@@ -1386,6 +1484,18 @@ class LevelEditor {
       var other = children[i];
       if (other.isCube !== true || other === app.player || other === obj) continue;
 
+      if (matchEdges) {
+        var edges = app.util.getBlockEdges(other);
+        for (var e = 0; e < edges.length; e++) {
+          for (var mv = 0; mv < movingVertices.length; mv++) {
+            var mvc = movingVertices[mv];
+            var ep = this.closestPointOnSegmentForDrag(mvc.point, edges[e][0], edges[e][1], false, constraint);
+            var de = Math.hypot(mvc.point.x - ep.x, mvc.point.y - ep.y, mvc.point.z - ep.z);
+            var rankE = constraint == null ? de : this.constrainedDistance(mvc.point, ep, constraint);
+            if (rankE < bestDist && this.isSnapInReach(de, tolerance, constraint)) { bestDist = rankE; best = { moving: mvc.point, local: mvc.local, target: ep }; }
+          }
+        }
+      }
       if (matchVertices) {
         var points = app.util.getBlockEndPoints(other);
         for (var m = 0; m < movingVertices.length; m++) {
@@ -1393,7 +1503,8 @@ class LevelEditor {
           for (var t = 0; t < points.vertices.length; t++) {
             var tp = points.vertices[t];
             var d = Math.hypot(mc.point.x - tp.x, mc.point.y - tp.y, mc.point.z - tp.z);
-            if (d < bestDist) { bestDist = d; best = { moving: mc.point, local: mc.local, target: tp }; }
+            var rank = constraint == null ? d : this.constrainedDistance(mc.point, tp, constraint); // A constrained drag ranks along what it can move
+            if (rank < bestDist && this.isSnapInReach(d, tolerance, constraint)) { bestDist = rank; best = { moving: mc.point, local: mc.local, target: tp }; }
           }
         }
       }
@@ -1404,9 +1515,20 @@ class LevelEditor {
           for (var t2 = 0; t2 < otherEnds.points.length; t2++) {
             var tp2 = otherEnds.points[t2];
             var d2 = Math.hypot(mcc.point.x - tp2.x, mcc.point.y - tp2.y, mcc.point.z - tp2.z);
-            if (d2 < bestDist) { bestDist = d2; best = { moving: mcc.point, local: mcc.local, target: tp2 }; }
+            var rank2 = constraint == null ? d2 : this.constrainedDistance(mcc.point, tp2, constraint);
+            if (rank2 < bestDist && this.isSnapInReach(d2, tolerance, constraint)) { bestDist = rank2; best = { moving: mcc.point, local: mcc.local, target: tp2 }; }
           }
         }
+      }
+    }
+    // The custom pivot counts as a vertex in vertex-edge mode
+    if (matchEdges && this.customPivot != null) {
+      var pivotPoint = new Vector3(this.customPivot.x, this.customPivot.y, this.customPivot.z);
+      for (var p = 0; p < movingVertices.length; p++) {
+        var mp = movingVertices[p];
+        var dp = Math.hypot(mp.point.x - pivotPoint.x, mp.point.y - pivotPoint.y, mp.point.z - pivotPoint.z);
+        var rankP = constraint == null ? dp : this.constrainedDistance(mp.point, pivotPoint, constraint);
+        if (rankP < bestDist && this.isSnapInReach(dp, tolerance, constraint)) { bestDist = rankP; best = { moving: mp.point, local: mp.local, target: pivotPoint }; }
       }
     }
     return best;
@@ -1436,12 +1558,22 @@ class LevelEditor {
       var other = children[i];
       if (other.isCube !== true || other === app.player || other === exclude) continue;
 
-      var points = app.util.getBlockEndPoints(other);
+      // 'vertex-edge' matches the same far-end vertices against the other block's edges instead of its vertices
+      var targets = this.snapMode === 'vertex-edge' ? app.util.getBlockEdges(other) : app.util.getBlockEndPoints(other).vertices;
       for (var v = 0; v < farVertices.length; v++) {
-        for (var t = 0; t < points.vertices.length; t++) {
-          var d = farVertices[v].distanceTo(points.vertices[t]);
-          if (d < bestDist) { bestDist = d; best = points.vertices[t].clone().sub(farVertices[v]); }
+        for (var t = 0; t < targets.length; t++) {
+          var target = Array.isArray(targets[t]) ? this.closestPointOnSegment(farVertices[v], targets[t][0], targets[t][1]) : targets[t];
+          var d = farVertices[v].distanceTo(target);
+          if (d < bestDist) { bestDist = d; best = target.clone().sub(farVertices[v]); }
         }
+      }
+    }
+    // The custom pivot counts as a vertex in vertex-edge mode
+    if (this.snapMode === 'vertex-edge' && this.customPivot != null) {
+      var pivotPoint = new Vector3(this.customPivot.x, this.customPivot.y, this.customPivot.z);
+      for (var p = 0; p < farVertices.length; p++) {
+        var dp = farVertices[p].distanceTo(pivotPoint);
+        if (dp < bestDist) { bestDist = dp; best = pivotPoint.clone().sub(farVertices[p]); }
       }
     }
     return best; // a Vector3 delta, or null
@@ -1450,14 +1582,16 @@ class LevelEditor {
   // Vertex/end-centre snap for a rigid translate (position only, no scale/rotation change) - considers every one of
   // `obj`'s own vertices/end-centres against every other block's, and snaps to whichever pair is closest.
   // Shared by the translate gizmo and Q drag-to-move (see keybinds.md ",").
-  applyClosestVertexSnap(obj) {
-    var match = this.closestVertexSnapMatch(obj);
+  // constraint: an axis-limited gizmo handle or Shift-locked putty line only moves the block along what it allows.
+  applyClosestVertexSnap(obj, constraint = null) {
+    var match = this.closestVertexSnapMatch(obj, constraint);
     if (match == null) return;
-    obj.setPosition({
+    var moved = this.constrainPoint(obj.position, {
       x: obj.position.x + (match.target.x - match.moving.x),
       y: obj.position.y + (match.target.y - match.moving.y),
       z: obj.position.z + (match.target.z - match.moving.z)
-    });
+    }, constraint);
+    obj.setPosition({ x: moved.x, y: moved.y, z: moved.z });
     obj.updateMatrixWorld();
     obj.updateHelper();
   }
@@ -1483,6 +1617,231 @@ class LevelEditor {
     obj.updateHelper();
   }
 
+  // The world axis a rotate gizmo drag turns around, or null for the screen-space handles ('E'/'XYZE'), which have no fixed one
+  getRotationAxis() {
+    var axis = this.controlsTransform.axis;
+    if (axis === 'X') return new Vector3(1, 0, 0);
+    if (axis === 'Y') return new Vector3(0, 1, 0);
+    if (axis === 'Z') return new Vector3(0, 0, 1);
+    return null;
+  }
+
+  // How far the current rotate drag has turned the gizmo object around `axis` since the drag started
+  rotationDragAngle(axis) {
+    var object = this.controlsTransform.object;
+    if (object == null || this.rotationDragStart == null) return 0;
+    var delta = object.quaternion.clone().multiply(this.rotationDragStart.clone().invert());
+    return 2 * Math.atan2(new Vector3(delta.x, delta.y, delta.z).dot(axis), delta.w); // The drag only turns around `axis`
+  }
+
+  // Turn around `axis` through `centre` that brings `moving` onto `target`, or null when a rotation can't reach it:
+  // it cannot slide a point along the axis, nor change how far it sits from the centre (tolerance allows a near miss).
+  rotationAngleToPoint(moving, target, centre, axis, tolerance) {
+    var from = new Vector3(moving.x - centre.x, moving.y - centre.y, moving.z - centre.z);
+    var to = new Vector3(target.x - centre.x, target.y - centre.y, target.z - centre.z);
+    if (Math.abs(from.dot(axis) - to.dot(axis)) > tolerance) return null;
+    var fromFlat = from.projectOnPlane(axis), toFlat = to.projectOnPlane(axis);
+    if (Math.abs(fromFlat.length() - toFlat.length()) > tolerance) return null;
+    if (fromFlat.lengthSq() < 1e-9 || toFlat.lengthSq() < 1e-9) return null;
+    var angle = fromFlat.angleTo(toFlat);
+    return _vectorCross.crossVectors(fromFlat, toFlat).dot(axis) < 0 ? -angle : angle;
+  }
+
+  // Turns that land `moving` on the segment a-b: the point sweeps a circle around the axis, so the landing spots are
+  // where that circle crosses the segment - a quadratic in the segment parameter, each root checked like a point.
+  rotationAnglesToSegment(moving, a, b, centre, axis, tolerance) {
+    var radius = new Vector3(moving.x - centre.x, moving.y - centre.y, moving.z - centre.z).projectOnPlane(axis).length();
+    var dir = new Vector3(b.x - a.x, b.y - a.y, b.z - a.z);
+    var dirFlat = dir.clone().projectOnPlane(axis);
+    var startFlat = new Vector3(a.x - centre.x, a.y - centre.y, a.z - centre.z).projectOnPlane(axis);
+    var qa = dirFlat.lengthSq();
+    if (qa < 1e-9) return []; // An edge parallel to the axis is covered by its endpoints
+    var qb = 2 * startFlat.dot(dirFlat), qc = startFlat.lengthSq() - radius * radius;
+    var disc = qb * qb - 4 * qa * qc;
+    if (disc < 0) return []; // The circle misses the segment's line entirely
+    var root = Math.sqrt(disc);
+    var angles = [];
+    for (var s = -1; s <= 1; s += 2) {
+      var t = (-qb + s * root) / (2 * qa);
+      if (t < 0 || t > 1) continue;
+      var angle = this.rotationAngleToPoint(moving, { x: a.x + dir.x * t, y: a.y + dir.y * t, z: a.z + dir.z * t }, centre, axis, tolerance);
+      if (angle != null) angles.push(angle);
+    }
+    return angles;
+  }
+
+  // Keeps whichever turn is smaller, dropping ones out of angular reach and the one that only undoes the drag
+  betterRotationSnap(best, angle, reach, dragged) {
+    if (angle == null || Math.abs(angle) > reach) return best;
+    if (Math.abs(angle + dragged) < 1e-4) return best; // Would put it back where the drag started - never stick there
+    if (best != null && Math.abs(best) <= Math.abs(angle)) return best;
+    return angle;
+  }
+
+  // Smallest turn around `axis` through `centre` that lands one of `movingPoints` on a snap target of the current
+  // mode, within the gizmo's own angular step - so the block turns freely and only snaps once an alignment is in
+  // reach, however far away the other block is. Targets are vertices ('vertex'), end-centres ('centre'), or edges
+  // and their endpoints ('vertex-edge'); `exclude` are the blocks doing the moving (see keybinds.md ",").
+  closestRotationSnapAngle(movingPoints, exclude, centre, axis, dragged) {
+    var tolerance = app.BOX_SIZE * 0.5; // reasonable snap radius relative to the grid unit
+    var reach = this.getRotationStep(); // the angular step the grid mode would have used
+    var matchCentres = this.snapMode === 'centre';
+    var matchEdges = this.snapMode === 'vertex-edge';
+    var best = null;
+    var children = app.level.children;
+    for (var i = 0; i < children.length; i++) {
+      var other = children[i];
+      if (other.isCube !== true || other === app.player || exclude.has(other)) continue;
+      var points = matchCentres ? app.util.getBlockEndCandidates(other).points : app.util.getBlockEndPoints(other).vertices;
+      var edges = matchEdges ? app.util.getBlockEdges(other) : [];
+      for (var m = 0; m < movingPoints.length; m++) {
+        for (var t = 0; t < points.length; t++) best = this.betterRotationSnap(best, this.rotationAngleToPoint(movingPoints[m], points[t], centre, axis, tolerance), reach, dragged);
+        for (var e = 0; e < edges.length; e++) {
+          var angles = this.rotationAnglesToSegment(movingPoints[m], edges[e][0], edges[e][1], centre, axis, tolerance);
+          for (var g = 0; g < angles.length; g++) best = this.betterRotationSnap(best, angles[g], reach, dragged);
+        }
+      }
+    }
+    // The custom pivot counts as a vertex in vertex-edge mode
+    if (matchEdges && this.customPivot != null) {
+      for (var p = 0; p < movingPoints.length; p++) best = this.betterRotationSnap(best, this.rotationAngleToPoint(movingPoints[p], this.customPivot, centre, axis, tolerance), reach, dragged);
+    }
+    return best;
+  }
+
+  // Adds a world-space turn around `axis` to an object's own rotation, keeping its Euler (and its body) in step
+  turnAroundAxis(object, axis, angle) {
+    var quaternion = new Quaternion().setFromAxisAngle(axis, angle).multiply(object.quaternion);
+    var euler = new Euler().setFromQuaternion(quaternion, object.rotation.order);
+    if (object.setRotation) object.setRotation({ x: euler.x, y: euler.y, z: euler.z });
+    else object.rotation.copy(euler);
+    object.updateMatrixWorld();
+  }
+
+  // Vertex/end-centre/edge snap for a rotate drag: the block turns freely with the pointer and snaps on once an
+  // alignment comes within the angular reach (see keybinds.md ",").
+  // Rotating around a custom pivot turns the pivot proxy instead, so the object keeps orbiting the marker.
+  applyVertexSnapToRotation() {
+    var obj = app.selectedObject;
+    if (obj == null || obj.isMultiselection === true) return; // Handled by applyVertexSnapToGroup instead
+    var axis = this.getRotationAxis();
+    if (axis == null) return;
+    var usesPivot = this.pivotProxyTarget != null && this.customPivot != null;
+    var centre = usesPivot ? new Vector3(this.customPivot.x, this.customPivot.y, this.customPivot.z) : obj.position.clone();
+    var moving = this.snapMode === 'centre' ? app.util.getBlockEndCandidates(obj).points : app.util.getBlockEndPoints(obj).vertices;
+    var angle = this.closestRotationSnapAngle(moving, new Set([obj]), centre, axis, this.rotationDragAngle(axis));
+    if (angle == null) return;
+    if (usesPivot) {
+      this.turnAroundAxis(this.pivotProxy, axis, angle);
+      this.updatePivotRotation();
+      return;
+    }
+    this.turnAroundAxis(obj, axis, angle);
+    obj.updateHelper();
+  }
+
+  // Closest vertex/end-centre/edge pair between a multiselection's own members and every block outside it, within the
+  // same tolerance as the single-object pass (see keybinds.md ","). Members are never targets for one another.
+  closestGroupSnapMatch(selected, constraint = null) {
+    var tolerance = app.BOX_SIZE * 0.5; // reasonable snap radius relative to the grid unit
+    var matchVertices = this.snapMode === 'vertex';
+    var matchCentres = this.snapMode === 'centre';
+    var matchEdges = this.snapMode === 'vertex-edge';
+    if (matchVertices == false && matchCentres == false && matchEdges == false) return null;
+
+    var members = new Set(selected);
+    var moving = [];
+    for (var m = 0; m < selected.length; m++) {
+      if (selected[m].isCube !== true) continue;
+      var points = matchCentres ? app.util.getBlockEndCandidates(selected[m]).points : app.util.getBlockEndPoints(selected[m]).vertices;
+      for (var q = 0; q < points.length; q++) moving.push(points[q]);
+    }
+
+    var best = null, bestDist = tolerance;
+    var children = app.level.children;
+    for (var i = 0; i < children.length; i++) {
+      var other = children[i];
+      if (other.isCube !== true || other === app.player || members.has(other)) continue;
+      var targets = matchEdges ? app.util.getBlockEdges(other) : (matchVertices ? app.util.getBlockEndPoints(other).vertices : app.util.getBlockEndCandidates(other).points);
+      for (var j = 0; j < moving.length; j++) {
+        var mp = moving[j];
+        for (var t = 0; t < targets.length; t++) {
+          var tp = matchEdges ? this.closestPointOnSegment(mp, targets[t][0], targets[t][1]) : targets[t];
+          var d = Math.hypot(mp.x - tp.x, mp.y - tp.y, mp.z - tp.z);
+          var rank = constraint == null ? d : this.constrainedDistance(mp, tp, constraint); // A constrained drag ranks along what it can move
+          if (rank < bestDist && d < tolerance) { bestDist = rank; best = { moving: mp, target: tp }; }
+        }
+      }
+    }
+    // The custom pivot counts as a vertex in vertex-edge mode
+    if (matchEdges && this.customPivot != null) {
+      var pivotPoint = new Vector3(this.customPivot.x, this.customPivot.y, this.customPivot.z);
+      for (var p = 0; p < moving.length; p++) {
+        var dp = Math.hypot(moving[p].x - pivotPoint.x, moving[p].y - pivotPoint.y, moving[p].z - pivotPoint.z);
+        var rankP = constraint == null ? dp : this.constrainedDistance(moving[p], pivotPoint, constraint);
+        if (rankP < bestDist && dp < tolerance) { bestDist = rankP; best = { moving: moving[p], target: pivotPoint }; }
+      }
+    }
+    return best;
+  }
+
+  // Every snap point a multiselection's members offer in the current mode - vertices, or end-centres in 'centre' mode
+  groupSnapPoints(selected) {
+    var points = [];
+    for (var m = 0; m < selected.length; m++) {
+      if (selected[m].isCube !== true) continue;
+      var own = this.snapMode === 'centre' ? app.util.getBlockEndCandidates(selected[m]).points : app.util.getBlockEndPoints(selected[m]).vertices;
+      for (var q = 0; q < own.length; q++) points.push(own[q]);
+    }
+    return points;
+  }
+
+  // Vertex/end-centre/edge snap for a multiselection transform: corrects the group control block the same way the
+  // single-object passes correct a block - position for a translate, angle for a rotate, box scale for a scale -
+  // then remaps the members from it again. Group rotation turns around the box centre (no custom pivot for groups).
+  applyVertexSnapToGroup() {
+    var action = this.exclusiveAction;
+    if (this.isMultiselectTransform() == false || action.group == null) return;
+    var ctrl = action.group;
+    var mode = this.selectedMode;
+    var constraint = mode === 'translate' ? this.getTranslateAxes() : null;
+    // A rotate drag snaps on an angle instead of a position, so it uses the rotate pass rather than a closest pair.
+    if (mode === 'rotate') {
+      var rotateAxis = this.getRotationAxis();
+      if (rotateAxis == null) return;
+      var rotateAngle = this.closestRotationSnapAngle(this.groupSnapPoints(action.selected), new Set(action.selected), ctrl.position, rotateAxis, this.rotationDragAngle(rotateAxis));
+      if (rotateAngle == null) return;
+      this.turnAroundAxis(ctrl, rotateAxis, rotateAngle);
+      ctrl.updateMatrixWorld();
+      this.updateGroupTransform();
+      return;
+    }
+    var match = this.closestGroupSnapMatch(action.selected, constraint);
+    if (match == null) return;
+
+    if (mode === 'translate') {
+      var moved = this.constrainPoint(ctrl.position, {
+        x: ctrl.position.x + (match.target.x - match.moving.x),
+        y: ctrl.position.y + (match.target.y - match.moving.y),
+        z: ctrl.position.z + (match.target.z - match.moving.z)
+      }, constraint);
+      ctrl.position.copy(moved);
+    }
+    else if (mode === 'scale') {
+      var handle = this.controlsTransform.axis || 'XYZ';
+      var delta = new Vector3(match.target.x - match.moving.x, match.target.y - match.moving.y, match.target.z - match.moving.z).applyQuaternion(ctrl.quaternion.clone().invert());
+      var side = ctrl.worldToLocal(new Vector3(match.moving.x, match.moving.y, match.moving.z)); // Box-local, only its sign matters
+      var scale = { x: ctrl.scale.x, y: ctrl.scale.y, z: ctrl.scale.z };
+      if (side.x !== 0 && handle.includes('X')) scale.x += 2 * delta.x * Math.sign(side.x);
+      if (side.y !== 0 && handle.includes('Y')) scale.y += 2 * delta.y * Math.sign(side.y);
+      if (side.z !== 0 && handle.includes('Z')) scale.z += 2 * delta.z * Math.sign(side.z);
+      ctrl.setScale(scale);
+    }
+    else return;
+    ctrl.updateMatrixWorld();
+    this.updateGroupTransform();
+  }
+
   // Vertex/end-centre snap for a putty drag. Dragging the line moves both endpoints together (a rigid translate,
   // same closest-pair-of-all-vertices logic as the translate gizmo/Q-drag); dragging a single point only moves that
   // one face-centre, so it alone is compared against every other block's vertices/end-centres (see keybinds.md ",").
@@ -1492,8 +1851,10 @@ class LevelEditor {
     var obj = app.selectedObject;
     if (pointObj == null || obj == null) return;
 
+    var constraint = this.getPuttyConstraint(); // Shift (lockRotation) keeps the drag on its line, snapping must too
+
     if (pointObj.isLine) {
-      this.applyClosestVertexSnap(obj);
+      this.applyClosestVertexSnap(obj, constraint);
       putty.updateHelper(); // re-derive pointA/pointB from the corrected object position
       return;
     }
@@ -1502,10 +1863,10 @@ class LevelEditor {
     pointObj.getWorldPosition(world);
     // Centre snap always matches end-centres, so derive the pivot here too when no drag set it (arrow-key moves have no dragstart)
     var pivot = this.puttyPivot != null ? this.puttyPivot : this.getPuttyPivot(pointObj);
-    if (pivot != null) return this.alignPuttyToPivot(pointObj, world, pivot, true);
-    var near = this.snapToNearestVertex(world, obj);
+    if (pivot != null) return this.alignPuttyToPivot(pointObj, world, pivot, true, constraint);
+    var near = this.snapToNearestVertex(world, obj, false, constraint);
     if (near == null) return;
-    this.placePuttyPoint(pointObj, near);
+    this.placePuttyPoint(pointObj, this.constrainPoint(world, near, constraint));
     putty.updateLineFromPoints();
     putty.updateObjectFromPoints();
   }
@@ -1526,12 +1887,12 @@ class LevelEditor {
   }
 
   // Reshapes the putty block so the other end's end-centre stays on `pivot` and the moved end follows `world`; `snap` snaps the moved end's end-centre like chain links it
-  alignPuttyToPivot(pointObj, world, pivot, snap) {
+  alignPuttyToPivot(pointObj, world, pivot, snap, constraint = null) {
     var putty = this.controlsPutty;
     var halfWidth = this.getPuttyHalfWidth();
     var end = world.clone().addScaledVector(world.clone().sub(pivot).normalize(), -halfWidth); // The moved end's end-centre
-    var near = snap ? this.snapToNearestVertex(end, putty.object) : null;
-    if (near != null) end = near.clone();
+    var near = snap ? this.snapToNearestVertex(end, putty.object, false, constraint) : null;
+    if (near != null) end = this.constrainPoint(end, near, constraint);
     var dir = end.clone().sub(pivot);
     if (dir.lengthSq() < 1e-12) return; // Both end-centres together would collapse the block
     dir.normalize();
@@ -1566,7 +1927,7 @@ class LevelEditor {
 
   // Vertex-snaps the current selection's position after a translate gizmo drag (overrides its built-in grid snap).
   applyVertexSnapToSelection() {
-    this.applyClosestVertexSnap(app.selectedObject);
+    this.applyClosestVertexSnap(app.selectedObject, this.getTranslateAxes()); // A single/plane handle drag must not snap off its axes
   }
 
   // ============================== "." Custom rotation pivot ==============================
@@ -1579,12 +1940,16 @@ class LevelEditor {
 
   // Click while armed: resolve a 3D point on the current-Z plane and set it as the custom rotation pivot.
   resolveCustomPivotClick(e) {
+    // A camera pan/orbit, or any button other than the placing one, leaves the action armed for a real click -
+    // same click-vs-drag test the build tools use (see buildDeleteClick).
+    if (e.button !== 0 || this.controlsOrbit.moved || this.isSnapped() == false) return;
     // Consumed exclusively for pivot placement - endExclusiveAction() below runs before Mouse.mouseUp's
     // own pointerup listener fires, so this flag (not just isVanillaClickingSuppressed) stops that second
     // listener from falling through to normal select/deselect handling on the same click.
     e.editorClickHandled = true;
     var point = app.mouse.getPositionOnPlane(e, this.currentZ);
-    if (point) this.setCustomPivot({ x: point.x, y: point.y, z: point.z });
+    // Same snapping as block placement: grid snap at the snap size, or vertex/centre snap when those modes are on
+    if (point) this.setCustomPivot(this.snapPoint({ x: point.x, y: point.y, z: point.z }, null, true));
     this.endExclusiveAction();
   }
 
@@ -1614,23 +1979,38 @@ class LevelEditor {
   ensurePivotMarker() {
     if (this.pivotMarkerMesh) return this.pivotMarkerMesh;
     var geometry = new SphereGeometry(3, 12, 12);
-    var material = new MeshBasicMaterial({ color: '#ffaa00' });
+    var material = new MeshBasicMaterial({ color: '#ffaa00', depthTest: false, depthWrite: false, transparent: true }); // Drawn through blocks, like the putty points and multiselect outline
     var mesh = new Mesh(geometry, material);
+    mesh.renderOrder = Infinity; // Always last, so nothing can cover it
     mesh.visible = false;
     app.scene.add(mesh);
     this.pivotMarkerMesh = mesh;
     return mesh;
   }
 
-  showPivotMarker() {
+  // Whether the marker should be drawn: a pivot is set and the editor is editing, since gameplay deselects everything
+  shouldShowPivotMarker() {
+    return this.customPivot != null && this.isEditorPaused();
+  }
+
+  // Puts the marker in step with the current state - every render does, so no transition has to remember to
+  syncPivotMarker() {
+    if (this.shouldShowPivotMarker() == false) {
+      if (this.pivotMarkerMesh) this.pivotMarkerMesh.visible = false;
+      return;
+    }
     var mesh = this.ensurePivotMarker();
     mesh.position.set(this.customPivot.x, this.customPivot.y, this.customPivot.z);
     mesh.visible = true;
     mesh.updateMatrixWorld();
   }
 
+  showPivotMarker() {
+    this.syncPivotMarker();
+  }
+
   hidePivotMarker() {
-    if (this.pivotMarkerMesh) this.pivotMarkerMesh.visible = false;
+    this.syncPivotMarker();
   }
 
   // Re-snapshots the pivot proxy so the next rotate starts fresh from the object's new transform
@@ -1666,6 +2046,7 @@ class LevelEditor {
       app.camera.updateMatrixWorld();
       app.graphics.render();
     }
+    this.syncPivotMarker(); // Derived from the state, like the visual grid below
     this.renderGrid();
   }
 
@@ -1753,7 +2134,8 @@ class LevelEditor {
     // Vertex/end snap overrides the gizmo's built-in grid translation/scale snap while active (applied post-drag, see objectChange above).
     this.controlsTransform.setTranslationSnap(this.snapMode !== 'normal' ? null : app.mouse.snap);
     this.controlsTransform.setScaleSnap(this.snapMode !== 'normal' ? null : app.mouse.snap);
-    this.controlsTransform.setRotationSnap(app.mouse.snap > 1 ? (Math.PI / 12) * (app.mouse.snap / 8) : null); // 15 degrees at snap 8, scaling with the snap, or granular (null)
+    // Vertex/end snap overrides the gizmo's built-in angular snap too, so the step can't fight the matched angle (applied post-drag, see objectChange above).
+    this.controlsTransform.setRotationSnap(this.snapMode === 'normal' && app.mouse.snap > 1 ? this.getRotationStep() : null); // 15 degrees at snap 8, scaling with the snap, or granular (null)
   }
 
   mouseMove(e) {
@@ -1780,8 +2162,12 @@ class LevelEditor {
       if (app.selectedObject == null || target) {
         // Select a new object on start click
         if (target && this.forceBuildEnabled == false) {
-          // Copy selected object color to target color
-          if (keybinds.isHeld('editorShiftModifier', this.keys)) {
+          // Copy selected object color to target color - only on a real click, since Shift also modifies drags
+          // (putty angle lock, duplicate); the same moved flags gate selection below.
+          if (keybinds.isHeld('editorShiftModifier', this.keys) &&
+            this.controlsTransform.moved == false &&
+            this.controlsOrbit.moved == false &&
+            this.controlsPutty.moved == false) {
             // During a group transform, copy the clicked block's color onto every selected block.
             if (this.isMultiselectTransform()) {
               var action = this.exclusiveAction;
@@ -2018,6 +2404,9 @@ class LevelEditor {
 
   // Cutter click while cut-out is armed: performs the cut immediately (single click, no confirm step).
   cutOutPointerUp(e) {
+    // A camera pan/orbit, or any button other than the picking one, leaves the action armed - same click-vs-drag
+    // test the build tools and the pivot use (see buildDeleteClick, resolveCustomPivotClick).
+    if (e.button !== 0 || this.controlsOrbit.moved || this.isSnapped() == false) return;
     e.editorClickHandled = true;
     var action = this.exclusiveAction;
     var cutter = app.mouse.clickObject(e);
@@ -2446,6 +2835,7 @@ class LevelEditor {
     app.player.cancelRestart(); // A pending death respawn must not fire after leaving
     if (keepCheckpoint == false) app.player.removeCheckpoint();
     app.player.setPosition({ x: 0, y: 0, z: 0 });
+    this.resetEditorState(true); // Every tool, mode and toggle starts fresh next session, while the page can still follow its events
     this.controlsOrbit.enabled = false;
     window.dispatchEvent(new CustomEvent('setPage', { detail: page }));
   }
@@ -2580,6 +2970,11 @@ class LevelEditor {
     return null;
   }
 
+  // The angular step a rotate drag and an arrow press share: 15 degrees at snap 8, scaling with the snap
+  getRotationStep() {
+    return (Math.PI / 12) * (app.mouse.snap / 8);
+  }
+
   // Arrow keys: steps the gizmo's target to the next snap line (or angle), or glides it while held at snap 0
   nudgeSelection(dirX, dirY) {
     this.selectHoveredGroup();
@@ -2589,8 +2984,9 @@ class LevelEditor {
     var isRotate = this.selectedMode === 'rotate';
     if (isRotate == false && isFine == false && !app.mouse.snap) return this.holdFreeNudge(dirX, dirY, target); // Snap 0 is free placement
 
-    // Rotation matches the gizmo's snap: 15 degrees when snap > 1, otherwise 1 degree
-    var step = isRotate ? ((isFine == false && app.mouse.snap > 1) ? Math.PI / 12 : Math.PI / 180) : (isFine ? 1 : app.mouse.snap);
+    // Rotation matches the gizmo's own step: its angular step when snap > 1 in normal mode, otherwise 1 degree
+    var isAngularStep = isFine == false && app.mouse.snap > 1 && this.snapMode === 'normal';
+    var step = isRotate ? (isAngularStep ? this.getRotationStep() : Math.PI / 180) : (isFine ? 1 : app.mouse.snap);
     var edit = this.beginArrowEdit(target);
     if (this.applyArrowStep(target, dirX, dirY, step, true)) this.commitArrowEdit(edit);
     else if (edit.object) edit.object.scale0 = null; // A stale snapshot would rescale the body on a later commit
@@ -2603,13 +2999,15 @@ class LevelEditor {
     return edit;
   }
 
-  // One arrow step on the target: snapToLine steps to the next multiple of amount, otherwise it moves by amount (glide)
+  // One arrow step on the target: snapToLine steps to the next multiple of amount, otherwise it moves by amount (glide).
+  // Rotation always steps relatively, by amount, like the rotate gizmo's own angular stepping.
   applyArrowStep(target, dirX, dirY, amount, snapToLine) {
     var edit = this.getArrowAxis(dirX, dirY);
     if (edit == null) return false;
     var dir = dirX + dirY; // One of them is 0
     if (edit.property === 'rotation' && edit.axis !== 'y') dir = -dir; // Right turns clockwise, up tips the top away
-    var next = value => snapToLine ? (dir > 0 ? (Math.floor(value / amount + 1e-9) + 1) * amount : (Math.ceil(value / amount - 1e-9) - 1) * amount) : value + dir * amount;
+    var stepsToLine = snapToLine && edit.property !== 'rotation';
+    var next = value => stepsToLine ? (dir > 0 ? (Math.floor(value / amount + 1e-9) + 1) * amount : (Math.ceil(value / amount - 1e-9) - 1) * amount) : value + dir * amount;
 
     if (edit.property === 'putty') {
       var putty = this.controlsPutty;
@@ -3107,6 +3505,7 @@ class LevelEditor {
     }
 
     // Update mode state
+    if (this.selectedMode === 'rotate' && mode !== 'rotate') this.clearCustomPivot(); // The pivot only exists for rotating
     this.selectedMode = mode;
     this.applyControlsModeState();
     this.attachControls(app.selectedObject);
@@ -3244,8 +3643,9 @@ class LevelEditor {
   }
 
   // "Reset Editor State": every editor tool, mode and toggle back to how entering a level leaves them, the level and its history untouched
-  resetEditorState() {
-    if (this.isEditorPaused() == false || this.isEditorPopupOpen()) return false;
+  // force: the exit path resets regardless of the paused/popup guard, which only gates the user-invoked command
+  resetEditorState(force = false) {
+    if (force == false && (this.isEditorPaused() == false || this.isEditorPopupOpen())) return false;
     if (this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain') this.confirmMultiselectTransform(); // Its blocks keep their edits
     else this.cancelAction(); // Fast/thin/draw build, chain, cut-out or the block-type picker, whichever holds the slot
     this.clearFlipChord();
@@ -3277,7 +3677,7 @@ class LevelEditor {
     // Editor-only visibility toggles go back to what their settings say
     var settings = app.storage.readSettings();
     app.level.showHelpers(settings.invalidatingSettings.hitboxes === true);
-    app.level.showTeleportLines(settings.invalidatingSettings.teleportLines === true);
+    app.level.showTeleportLines();
 
     // The page mirrors the tool, block type and current Z in its own fields, so let its listeners follow
     window.dispatchEvent(new CustomEvent('setTransformMode', { detail: 'translate' }));
