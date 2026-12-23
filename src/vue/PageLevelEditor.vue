@@ -170,17 +170,17 @@
     { type: 'bounce', label: 'Bounce', icon: 'bounce.svg' },
     { type: 'checkpoint', label: 'Checkpoint', icon: 'checkpoint.svg' },
     { type: 'spike', label: 'Spike', icon: 'spike.svg' },
-    { type: 'resize', label: 'Resize', icon: 'grow.svg' },
+    { type: 'resize', label: 'Resize', icon: 'resize.svg' },
     { type: 'direction', label: 'Direction', icon: 'direction.svg' },
     { type: 'gravity', label: 'Gravity', icon: 'gravity.svg' },
     { type: 'grapple', label: 'Grapple', icon: 'grapple.svg' },
     { type: 'finish', label: 'Finish', icon: 'finish.svg' },
     { type: 'reset', label: 'Reset', icon: 'reset.svg' },
+    { type: 'shrink', label: 'Shrink', icon: 'shrink.svg' },
+    { type: 'grow', label: 'Grow', icon: 'grow.svg' },
     { type: 'control', label: 'Control', icon: 'control.svg' },
     { type: 'power', label: 'Power', icon: 'power.svg' },
-    { type: 'teleport', label: 'Teleport', icon: 'teleport.svg' },
-    null,
-    null
+    { type: 'teleport', label: 'Teleport', icon: 'teleport.svg' }
   ];
 
   // Default property set and per-block-type overrides for the object-options properties panel
@@ -207,6 +207,8 @@
       'grapple': { text: false },
       'finish': { text: false },
       'reset': { friction: false, text: false },
+      'shrink': { friction: false, text: false },
+      'grow': { friction: false, text: false },
       'control': { friction: false, controlFriction: true, text: false },
       'power': { friction: false, text: false },
       'teleport': { friction: false },
@@ -1240,12 +1242,14 @@
         <a class="item" :class="{ selected: objectType == 'bounce' }" @click="selectObjectType({ detail: { type: 'bounce' }})" title="Bounce cube"><ThemedIcon src="./svg/bounce.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'checkpoint' }" @click="selectObjectType({ detail: { type: 'checkpoint' }})" title="Checkpoint cube"><ThemedIcon src="./svg/checkpoint.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'spike' }" @click="selectObjectType({ detail: { type: 'spike' }})" title="Spike cube"><ThemedIcon src="./svg/spike.svg" /></a>
-        <a class="item" :class="{ selected: objectType == 'resize' }" @click="selectObjectType({ detail: { type: 'resize' }})" title="Resize cube"><ThemedIcon src="./svg/grow.svg" /></a>
+        <a class="item" :class="{ selected: objectType == 'resize' }" @click="selectObjectType({ detail: { type: 'resize' }})" title="Resize cube"><ThemedIcon src="./svg/resize.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'direction' }" @click="selectObjectType({ detail: { type: 'direction' }})" title="Direction cube"><ThemedIcon src="./svg/direction.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'gravity' }" @click="selectObjectType({ detail: { type: 'gravity' }})" title="Gravity cube"><ThemedIcon src="./svg/gravity.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'grapple' }" @click="selectObjectType({ detail: { type: 'grapple' }})" title="Grapple cube"><ThemedIcon src="./svg/grapple.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'finish' }" @click="selectObjectType({ detail: { type: 'finish' }})" title="Finish cube"><ThemedIcon src="./svg/finish.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'reset' }" @click="selectObjectType({ detail: { type: 'reset' }})" title="Reset cube"><ThemedIcon src="./svg/reset.svg" /></a>
+        <a class="item" :class="{ selected: objectType == 'shrink' }" @click="selectObjectType({ detail: { type: 'shrink' }})" title="Shrink cube"><ThemedIcon src="./svg/shrink.svg" /></a>
+        <a class="item" :class="{ selected: objectType == 'grow' }" @click="selectObjectType({ detail: { type: 'grow' }})" title="Grow cube"><ThemedIcon src="./svg/grow.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'control' }" @click="selectObjectType({ detail: { type: 'control' }})" title="Control cube"><ThemedIcon src="./svg/control.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'power' }" @click="selectObjectType({ detail: { type: 'power' }})" title="Power cube"><ThemedIcon src="./svg/power.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'teleport' }" @click="selectObjectType({ detail: { type: 'teleport' }})" title="Teleport cube"><ThemedIcon src="./svg/teleport.svg" /></a>

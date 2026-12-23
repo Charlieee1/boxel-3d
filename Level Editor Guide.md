@@ -41,7 +41,7 @@ The **Draw** tool (pencil) is active by default.
   - With a block selected, picking a type **changes that block** to the new type.
   - New blocks always use the last type picked.
 - **Hold A** → a 4×4 grid appears → hover a tile to preview it on the selected block → release A to apply it (one undo step). Release without hovering a tile to change nothing.
-  - The arrow keys also move the highlight: the first press highlights row 2, column 2 (Resize), later presses move it and stop at the grid's edges. An empty tile means no change. Releasing A picks the highlighted tile, same as hovering it.
+  - The arrow keys also move the highlight: the first press highlights row 2, column 2 (Resize), later presses move it and stop at the grid's edges. Releasing A picks the highlighted tile, same as hovering it.
 
 ### Block Types
 
@@ -58,6 +58,8 @@ The **Draw** tool (pencil) is active by default.
 | Grapple | Switches the player to grapple mode (rope) |
 | Finish | Completes the level |
 | Reset | Resets player state; choose what with its gear button (section 9) |
+| Shrink | Halves the player's size, then disappears |
+| Grow | Doubles the player's size, then disappears |
 | Control | Switches the player to control mode (move with left/right); set Platformer Friction with its gear button (section 9) |
 | Power | Gives unlimited jumps |
 | Teleport | Moves the player to the `X, Y` written in the block's text |
@@ -457,6 +459,26 @@ A textbox applies when you press **Enter** or leave it, and only changes that on
 | Size, Player Mode, Force, Infinite Jump Mode, Gravity | On |
 | Rotation (Z only), Velocity, Angular Velocity, Player Checkpoint | Off |
 | Camera Rotation Animation (stops any camera turn in progress and snaps the camera upright) | Off |
+
+### Modded level features
+
+These are the parts of a saved level file that only this build understands. Open such a level in the vanilla game and the feature is either silently dropped or the level won't load at all. Everything not listed — position, rotation, scale, Static, Friction, Color, Text, and all the block types — is plain vanilla.
+
+| In the level file | What it is | In the vanilla game |
+|---|---|---|
+| `properties` (the whole object) | Level Properties live in here (section 8) | Vanilla reads `theme`, `description` and `zoom` from the top level of the file, not from `properties`, so it finds none of them: the level loads with the default theme, no description and the player's own zoom. **This applies to every level saved in this build**, even one that uses nothing else on this list |
+| `properties.defaultBlockColor`, `.disableManualCheckpointRespawn`, `.levelUIText`, `.author`, `.3dphysics`, `.gravity`, `.layers` | Default block colour, Disable Manual Respawn, Level UI Text, Author, 3D Physics, Gravity, and the editor's layer ranges | No such properties: ignored. Gravity goes back to normal, every Z collides as vanilla does, and no UI text or author is shown |
+| `{ "class": "group", "children": [...] }` | Object groups and Stored Groups (sections 3 and 6), saved as a nested child | Vanilla has no group class: it builds a plain cube from it and then reads the position the group doesn't have. **The level fails to load** — this is the one that breaks rather than degrades |
+| `opacity` | Block opacity | Ignored: the block is fully solid-looking |
+| `isDeathBlock` | Death Block | Ignored: an ordinary cube that no longer kills |
+| `isIntangible` | Intangible (**K**) | Ignored: the block is solid again and its effect triggers |
+| `resetConfig` | Reset block options (above) | Ignored: Reset blocks reset vanilla's fixed set instead |
+| `controlFriction` | Platformer Friction on Control blocks | Ignored: normal control movement |
+| `speedCap`, `forceMultiplier` | Direction block properties | Ignored: vanilla's fixed push and top speed |
+| `gravityStrength` | Gravity block strength | Ignored: the block only sets gravity's direction |
+| A Teleport block's `text` with a third number, or a `#` | Teleport to a Z as well, or keep a coordinate | Vanilla reads only X and Y and always teleports to Z 0, so a third number is dropped; a `#` is read as a number, which it isn't, and sends the block to nowhere |
+
+Chain (section 6) is safe: it bakes its result into ordinary positions and scales and saves nothing of its own.
 
 ---
 
