@@ -36,6 +36,7 @@ class App {
     this.engine = Engine.create();
     this.util = new Utility();
     this.state = 'home';
+    this.levelOrigin = 'level-picker'; // Page the running level was started from, see playLevel()
     this.animation = new Animation();
     this.storage = storage;
     this.updateMath(this.storage.getSettings()); // Before any physics body is built
@@ -611,7 +612,7 @@ class App {
     setDeterministicMath(isDeterministic ? settings.general.deterministicMath : null);
   }
 
-  exitCampaign(keepCheckpoint = false, page = 'level-picker') {
+  exitCampaign(keepCheckpoint = false, page = app.levelOrigin) {
     app.play = false;
     app.resetScene();
     app.level.clearLevel();
@@ -666,6 +667,8 @@ class App {
 
     // Load level if json exists
     if (options.json) {
+      // Exiting returns to the page this run was started from, read here because every run starts in this function
+      app.levelOrigin = app.state == 'level-manager' ? 'level-manager' : 'level-picker';
       app.player.cancelRestart(); // clear stale kill()-timer/physics-bias carryover from a prior level, same as retryLevel() does
       if (app.storage.readSettings().invalidatingSettings.deterministic === true) app.player.resetDeterministicPhysics();
 

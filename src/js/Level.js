@@ -898,12 +898,10 @@ class Level extends Group {
     // Check current state
     if (app.state == 'campaign') {
       var settings = app.storage.getSettings();
-      var progress = parseInt(settings.selectedLevel)
-      progress++; // Increase level progress
-      settings.selectedLevel = progress;
+      if (app.levelOrigin == 'level-picker') settings.selectedLevel = parseInt(settings.selectedLevel) + 1; // Only the campaign's own carousel tracks progress
       app.level.clearLevel(); // Clear the level's zoom (and lock) before settings re-apply the camera zoom
       app.updateSettings(settings);
-      window.dispatchEvent(new CustomEvent('setPage', { detail: 'level-picker' }));
+      window.dispatchEvent(new CustomEvent('setPage', { detail: app.levelOrigin })); // Back to the page this run was started from
     }
     else if (app.state == 'level-editor') {
       app.updateGravity();
