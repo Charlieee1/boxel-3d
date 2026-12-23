@@ -480,6 +480,19 @@ These are the parts of a saved level file that only this build understands. Open
 
 Chain (section 6) is safe: it bakes its result into ordinary positions and scales and saves nothing of its own.
 
+### Exporting for the vanilla game
+
+The Level Manager's row menu (the three dots beside a level) has **Export (vanilla)**, which writes the level in the format above: `theme`, `description` and `zoom` move to the top level, every other level property is dropped, and each block keeps only `class`, `position`, `scale`, `rotation`, `isStatic`, `text`, `friction` and `color`. A Teleport block's third coordinate is dropped so vanilla reads a plain `x,y`.
+
+The same menu also has **Play**, **Export** (this build's own JSON, the format described above) and **Export (compressed)**, a binary `.bxl` file holding exactly the same data in a fraction of the size (see `versioning.md` for its header). The Level Manager's upload button and drag-and-drop accept all three: this build's JSON, a vanilla level file, and `.bxl`, recognised from the file's contents rather than its name.
+
+Two things in the table can't be converted at all, so the export is **blocked** with a warning naming them instead of writing a broken file:
+
+- **Object groups** - vanilla fails to load a level that contains one.
+- **A Teleport block with a `#` coordinate** - `#` means "keep whatever the teleported block's own coordinate is", which vanilla has no way to express; written out as a number it would send the block to nowhere.
+
+Everything else on the list is simply dropped: the exported level loads in vanilla, just without those features.
+
 ---
 
 ## 10. Keybind Summary

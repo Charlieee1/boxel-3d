@@ -477,6 +477,33 @@ class StorageManager {
     }
   }
 
+  // Saves an export (text or binary) as a file, the native app writes it to Documents instead of downloading
+  async saveExportToFile(data, filename, mime) {
+    var isBinary = data instanceof Uint8Array;
+    var blob = new Blob([data], { type: mime });
+    var util = new Utility();
+
+    if (util.isNativeApp()) {
+      try {
+        var base64 = isBinary ? btoa(Array.from(data, byte => String.fromCharCode(byte)).join('')) : null;
+        const result = await Filesystem.writeFile({
+          path: filename,
+          data: base64 != null ? base64 : data,
+          directory: Directory.Documents,
+          encoding: base64 != null ? undefined : Encoding.UTF8, // Binary files are written from base64
+        });
+        alert('Success! Saved to ' + result.uri);
+      }
+      catch (err) {
+        console.error(err);
+        alert(JSON.stringify(err));
+      }
+    }
+    else {
+      saveAs(blob, filename);
+    }
+  }
+
   screenshot(options) {
     // Set default options
     options = Object.assign({

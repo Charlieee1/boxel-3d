@@ -1863,6 +1863,51 @@
 
     .hidden { display: none; }
 
+    // Per-row options menu, placed beside its button in viewport coordinates (clamped on screen by the page)
+    .row-menu {
+      position: fixed;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--theme-editor-toolbar-color-2, #1e1e1e);
+      border-radius: calc(var(--theme-corner-scale, 1) * 0.5em);
+      box-shadow: 0em 0.25em 0em rgba(#000000, 0.15);
+      padding: 0.15em;
+
+      .entry {
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 0.35em;
+        padding: 0.2em 0.5em 0.2em 0.3em;
+        white-space: nowrap;
+        font-size: 0.5em;
+        color: var(--theme-editor-textbox-font-color, #ffffff);
+        border-radius: calc(var(--theme-corner-scale, 1) * 0.5em);
+
+        &:hover {
+          background-color: var(--theme-editor-textbox-bg-color, #1a1a1a);
+
+          .icon-mask { background-color: var(--theme-editor-icon-selected-color, #ffffff); }
+        }
+
+        .icon-mask {
+          display: block;
+          flex-shrink: 0;
+          width: 1.5em;
+          height: 1.5em;
+          background-color: var(--theme-editor-icon-deselected-color, #999999);
+          -webkit-mask-size: contain;
+          mask-size: contain;
+          -webkit-mask-repeat: no-repeat;
+          mask-repeat: no-repeat;
+          -webkit-mask-position: center;
+          mask-position: center;
+          pointer-events: none;
+        }
+      }
+    }
+
     // Duplicated from .level-editor .item (scoped here to avoid leaking into the home carousel's .item)
     .item {
       cursor: pointer;

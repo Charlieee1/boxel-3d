@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26">
   <g id="shrink">
-    <path d="M10,25H7V19" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
-    <path d="M7,7V1h3" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
-    <path d="M19,19v6H16" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
-    <path d="M16,1h3V7" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
-    <rect x="11.5" y="10" width="3" height="6" fill="none" stroke="#fff" stroke-linejoin="round" stroke-width="2"/>
+    <path d="M10,19H7V16" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+    <path d="M7,10V7h3" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+    <path d="M19,16v3H16" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+    <path d="M16,7h3V10" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+    <rect x="11.5" y="11.5" width="3" height="3" fill="none" stroke="#fff" stroke-linejoin="round" stroke-width="2"/>
   </g>
 </svg>

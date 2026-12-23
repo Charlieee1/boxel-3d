@@ -22,6 +22,7 @@ v2.9.4-m1.4.0
 - Fixed duplication bug
 - Fixed rotation snap
 - Fixed putty centre snap
+- Improved main level editor menu buttons
 - Added arrow keys controls to level editor
 - Added gravity property to levels
 - Added detailed block properties menu
@@ -38,6 +39,8 @@ v2.9.4-m1.4.0
 - Added ability to play level with level editor camera
 - Added rotation pivot snap
 - Added new snap mode - vertex-edge
+- Added extra level export options
+- Added play level buttons to level editor main menu
 
 v2.9.4-m1.3.1
 - Fixed level caching
