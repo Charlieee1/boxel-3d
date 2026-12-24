@@ -122,6 +122,7 @@
     editorSetSnap: () => openSetSnapPopup(),
     editorManageLayers: () => layersVisible.value = true,
     editorToggleTeleportVisualizer: () => app.level.toggleTeleportLines(), // Visibility only, the Settings checkbox stays as it is
+    editorTogglePlayerRoute: () => app.level.togglePlayerRoute(), // Visibility only, turning it on starts a fresh route
     editorPlayWithoutCameraLock: () => playCurrentLevel({ cameraUnlocked: true }),
     editorResetState: () => {
       if (app.levelEditor.resetEditorState() == false) return;

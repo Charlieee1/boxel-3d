@@ -79,6 +79,7 @@ export const KEYBIND_ACTIONS = [
   { id: 'editorSetSnap', section: 'editor', label: 'Set Editor Snap', defaults: [null, null], palette: true, description: 'Type an exact snap size for the editor', shorthand: 'ses' },
   { id: 'editorManageLayers', section: 'editor', label: 'Manage Layers', defaults: [null, null], palette: true, description: 'Show or hide blocks by Z range', shorthand: 'ml' },
   { id: 'editorToggleTeleportVisualizer', section: 'editor', label: 'Toggle Teleport Block Visualizer', defaults: [null, null], palette: true, description: 'Show or hide lines from teleport blocks to their destinations, while editing only', shorthand: 'ttv' },
+  { id: 'editorTogglePlayerRoute', section: 'editor', label: 'Toggle Player Route', defaults: [null, null], palette: true, description: 'Draw a thin line through the player\'s position on every physics tick of the current attempt', shorthand: 'tpr' },
   { id: 'editorPlayWithoutCameraLock', section: 'editor', label: 'Play Without Camera Lock', defaults: [null, null], palette: true, description: 'Playtest keeping the editor camera, with the mouse on the camera instead of the player', shorthand: 'pwc' },
   { id: 'editorResetState', section: 'editor', label: 'Reset Editor State', defaults: [null, null], palette: true, description: 'Put every editor tool, mode and toggle back to how entering the level leaves them', shorthand: 'res' }
 ];

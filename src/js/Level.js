@@ -1,4 +1,4 @@
-import { Group, Matrix4 } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Line, LineBasicMaterial, Matrix4 } from 'three';
 import { Common, Composite, Constraint, World } from 'matter-js';
 import { EntityFactory } from './entities/EntityFactory.js';
 import { themes } from '../js/Data.js';
@@ -50,6 +50,9 @@ function getBodyState(body) {
 }
 
 const _matrix = new Matrix4();
+
+// Player route: points the line holds before it is halved, about 9 minutes of ticks
+const PLAYER_ROUTE_CAPACITY = 32768;
 
 // Moves a child out of or into a Three parent without its array splices, events included
 function detachChild(parent, child) {
@@ -133,6 +136,15 @@ class Level extends Group {
     this.teleportLines = new Group(); // Teleport block visualizer lines, added to the scene next to the level
     this.teleportLines.visible = false;
     this.teleportLinesOverride = null; // Editor "ttv" visibility override, null follows the setting
+    this.playerRoute = new Group(); // Player route visualizer line, added to the scene next to the level
+    this.playerRoute.visible = false;
+    this.playerRouteEnabled = false; // Editor "tpr" toggle, the only thing the route's visibility follows
+    this.playerRouteLine = null; // Built on the first tick it's needed, freed when the route goes off
+    this.playerRoutePoints = 0; // Points recorded into the line's geometry
+    this.playerRouteStale = false; // A reset happened, the drawn route belongs to the attempt before it
+    this.playerRouteCheckpoints = new Map(); // Checkpoint position -> point count when it was first touched, the route is cut back to it on a respawn
+    this.playerRouteStride = 1; // Ticks per recorded point, doubled each time a full route is halved
+    this.playerRouteTick = 0;
     this.dynamicObjects = []; // Children that can move (or have no body), always reset and updated
     this.dynamicObjectsDirty = true;
     this.modifiedObjects = new Set(); // Static objects changed during play, the only statics a minimal reset touches
@@ -293,6 +305,8 @@ class Level extends Group {
     helpers.forEach(helper => detach(this.helpers, helper));
     this.teleportLinesOverride = null; // A new level starts from the setting again
     this.buildTeleportLines(false); // The next load syncs them back on
+    this.playerRouteEnabled = false; // A new level starts with the route off, like the editor's other own toggles
+    this.syncPlayerRoute();
     this.children.length = 0;
     children.forEach(child => {
       detach(this, child);
@@ -679,6 +693,7 @@ class Level extends Group {
     }
     if (tree.length > 0) this.setGroupTree(tree, objects);
     this.syncTeleportLines();
+    this.syncPlayerRoute();
   }
 
   importProperties(levelData) {
@@ -767,6 +782,7 @@ class Level extends Group {
     });
     if (objects.length > 0) this.helpers.visible = hitboxes;
     this.syncTeleportLines();
+    this.syncPlayerRoute();
     this.deselectLevel();
   }
 
@@ -884,6 +900,7 @@ class Level extends Group {
 
     // Remove checkpoint, or respawn to checkpoint
     if (keepCheckpoint == false || app.player.checkpoint == null) {
+      this.playerRouteStale = true; // The last attempt's route stays drawn, the new attempt's first tick replaces it
       app.timer.reset();
       app.timer.start();
       app.player.removeCheckpoint();
@@ -893,6 +910,7 @@ class Level extends Group {
     }
     else {
       app.player.jumpReady = jumpReady;
+      this.truncatePlayerRouteToCheckpoint(); // The failed try out of this checkpoint is cut from the route
       app.player.respawn(true);
     }
 
@@ -1009,6 +1027,115 @@ class Level extends Group {
     this.teleportLinesOverride = this.shouldShowTeleportLines() !== true;
     this.syncTeleportLines();
     app.graphics.render();
+  }
+
+  // Player route: builds the line while the route is on, or frees it - nothing is recorded, drawn or allocated while it's off
+  buildPlayerRoute(visible) {
+    this.playerRoute.visible = visible === true;
+    if (visible === true) {
+      if (this.playerRouteLine != null) return; // Already built, its recorded points stay
+      var geometry = new BufferGeometry();
+      geometry.setAttribute('position', new BufferAttribute(new Float32Array(PLAYER_ROUTE_CAPACITY * 3), 3));
+      geometry.setDrawRange(0, 0);
+      this.playerRouteLine = new Line(geometry, new LineBasicMaterial({ color: '#ffd700' }));
+      this.playerRouteLine.frustumCulled = false; // World-space geometry, so its own bounds mean nothing to the camera
+      this.playerRoute.add(this.playerRouteLine);
+      return;
+    }
+    if (this.playerRouteLine == null) return;
+    this.playerRouteLine.removeFromParent();
+    this.playerRouteLine.geometry.dispose();
+    this.playerRouteLine.material.dispose();
+    this.playerRouteLine = null;
+    this.clearPlayerRoute();
+  }
+
+  // Whether the route should be drawn right now: its own toggle, which is all that turns it on
+  shouldShowPlayerRoute() {
+    return this.playerRouteEnabled === true;
+  }
+
+  // Puts the route in step with the current state - every state change calls this instead of setting visibility itself
+  syncPlayerRoute() {
+    this.buildPlayerRoute(this.shouldShowPlayerRoute());
+  }
+
+  // Editor "tpr": starts a fresh route, kept until it's toggled off, the editor state is reset or another level loads
+  togglePlayerRoute() {
+    this.playerRouteEnabled = this.shouldShowPlayerRoute() !== true;
+    this.clearPlayerRoute();
+    this.syncPlayerRoute();
+    app.graphics.render();
+  }
+
+  // Reset Editor State: the route has no setting of its own, so off is where it goes back to
+  resetPlayerRoute() {
+    this.playerRouteEnabled = false;
+    this.syncPlayerRoute();
+  }
+
+  // Drops every recorded point, the line itself stays while the route is on
+  clearPlayerRoute() {
+    this.playerRouteStale = false;
+    this.playerRouteCheckpoints.clear();
+    this.playerRoutePoints = 0;
+    this.playerRouteStride = 1;
+    this.playerRouteTick = 0;
+    if (this.playerRouteLine != null) this.playerRouteLine.geometry.setDrawRange(0, 0);
+  }
+
+  // A checkpoint is identified by where it put the player, the same values Player.saveCheckpoint keeps
+  getPlayerRouteCheckpointKey(position) {
+    return position == null ? null : position.x + ',' + position.y + ',' + position.z;
+  }
+
+  // Every checkpoint touch comes through here, only the first one for a given checkpoint sets the route's cut point
+  markPlayerRouteCheckpoint(position) {
+    if (this.playerRouteLine == null) return;
+    var key = this.getPlayerRouteCheckpointKey(position);
+    if (key == null || this.playerRouteCheckpoints.has(key)) return;
+    this.playerRouteCheckpoints.set(key, this.playerRoutePoints);
+  }
+
+  // Respawning drops the failed excursion: the route goes back to where this checkpoint was first touched
+  truncatePlayerRouteToCheckpoint() {
+    if (this.playerRouteLine == null) return;
+    var index = this.playerRouteCheckpoints.get(this.getPlayerRouteCheckpointKey(app.player.checkpoint));
+    if (index == null || index >= this.playerRoutePoints) return;
+    this.playerRoutePoints = index;
+    this.playerRouteLine.geometry.attributes.position.clearUpdateRanges(); // The points past the cut are no longer drawn
+    this.playerRouteLine.geometry.setDrawRange(0, index);
+  }
+
+  // One physics tick of the player's real (not render-interpolated) position, ignored while the route is off
+  recordPlayerRoutePoint() {
+    if (this.playerRouteLine == null) return;
+    if (this.playerRouteStale === true) this.clearPlayerRoute(); // A reset left the old route on screen, this tick is the new attempt's first
+    if (this.playerRouteTick++ % this.playerRouteStride !== 0) return;
+    if (this.playerRoutePoints >= PLAYER_ROUTE_CAPACITY) this.halvePlayerRoute();
+    var points = this.playerRouteLine.geometry.attributes.position;
+    points.setXYZ(this.playerRoutePoints, app.player.body.position.x, -app.player.body.position.y, app.player.position.z);
+    this.playerRoutePoints++;
+    if (points.updateRanges.length < 256) points.addUpdateRange((this.playerRoutePoints - 1) * 3, 3); // Upload just the new point, a long gap between frames falls back to the whole buffer
+    else points.clearUpdateRanges();
+    points.needsUpdate = true;
+    this.playerRouteLine.geometry.setDrawRange(0, this.playerRoutePoints);
+  }
+
+  // A full route keeps every other point and records half as often, so a long run keeps its whole shape at lower resolution
+  halvePlayerRoute() {
+    var array = this.playerRouteLine.geometry.attributes.position.array;
+    var kept = 0;
+    for (var i = 0; i < this.playerRoutePoints; i += 2, kept++) {
+      array[kept * 3] = array[i * 3];
+      array[kept * 3 + 1] = array[i * 3 + 1];
+      array[kept * 3 + 2] = array[i * 3 + 2];
+    }
+    this.playerRoutePoints = kept;
+    this.playerRouteStride *= 2;
+    this.playerRouteCheckpoints.forEach((index, key) => this.playerRouteCheckpoints.set(key, Math.ceil(index / 2))); // Half the points are gone, so every cut point moves with them
+
+    this.playerRouteLine.geometry.attributes.position.clearUpdateRanges(); // The whole buffer moved
   }
 
   updateHelpers() {

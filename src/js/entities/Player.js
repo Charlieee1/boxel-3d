@@ -411,6 +411,7 @@ class Player extends Cube {
     this.checkpoint.x = position.x;
     this.checkpoint.y = position.y;
     this.checkpoint.z = position.z;
+    app.level.markPlayerRouteCheckpoint(this.checkpoint); // Player route: where to cut back to if this checkpoint is respawned at
   }
 
   removeCheckpoint() {

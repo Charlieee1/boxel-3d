@@ -3679,6 +3679,7 @@ class LevelEditor {
     var settings = app.storage.readSettings();
     app.level.showHelpers(settings.invalidatingSettings.hitboxes === true);
     app.level.showTeleportLines();
+    app.level.resetPlayerRoute();
 
     // The page mirrors the tool, block type and current Z in its own fields, so let its listeners follow
     window.dispatchEvent(new CustomEvent('setTransformMode', { detail: 'translate' }));

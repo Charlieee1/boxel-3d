@@ -4,7 +4,6 @@
 - Plugins
 - Group modify (be able to change many models at once)
 - Level editor guide
-- Player position arc trace
 
 # Settings
 - External resources

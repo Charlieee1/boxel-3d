@@ -70,6 +70,7 @@ class App {
     this.scene.add(this.level);
     this.scene.add(this.level.helpers);
     this.scene.add(this.level.teleportLines);
+    this.scene.add(this.level.playerRoute);
     this.scene.add(this.player.light); // Out of the player so hiding it never changes the light count (see Player.syncLight)
 
     // Only bodies near moving ones are collision-checked, and only what the camera sees is drawn while playing
@@ -213,6 +214,7 @@ class App {
       var tickStart = performance.now();
       Engine.update(this.engine, delay);
       this.tickTime = performance.now() - tickStart;
+      this.level.recordPlayerRoutePoint(); // Player route: the real tick position, nothing happens while the route is off
       this.player.jumpPending = false; // Any pending jump force was applied (and cleared) by this tick
 
       // Deterministic mode: fall-out kills and death respawn run on physics ticks, not render frames/setTimeout
