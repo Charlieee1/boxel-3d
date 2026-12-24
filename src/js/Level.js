@@ -188,6 +188,16 @@ class Level extends Group {
     return this.dynamicObjects;
   }
 
+  // Puts every moving block's drawn matrix and hitbox helper back in step with its transform
+  // (scene.matrixWorldAutoUpdate is off, and outside the play loop nothing else refreshes them)
+  syncRenderMatrices() {
+    var children = this.getDynamicObjects();
+    for (var i = 0; i < children.length; i++) {
+      children[i].updateMatrixWorld();
+      children[i].updateHelper();
+    }
+  }
+
   addObject(object) {
     // Prevent multiple player objects from being added to the level
     if (object.getClass() == 'player' && object !== app.player) return

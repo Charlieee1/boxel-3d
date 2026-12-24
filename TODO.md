@@ -5,13 +5,6 @@
 - Group modify (be able to change many models at once)
 - Level editor guide
 - Player position arc trace
-- Shrink/grow block support
-- Level editor guide to have list of modded level features
-- Improvements to level buttons
-  - Play (including for importing and immediately playing levels without saving)
-  - Export icon fix
-    - Export compact
-	- Export vanilla
 
 # Settings
 - External resources

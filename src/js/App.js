@@ -279,6 +279,7 @@ class App {
       this.eventRenderUpdated.detail.alpha = alpha;
       window.dispatchEvent(this.eventRenderUpdated);
     }
+    else this.level.syncRenderMatrices(); // While playing, updateChildren above already does this per moving block
 
     // Update network animations (tweens)
     this.multiplayer.render(delta, alpha);

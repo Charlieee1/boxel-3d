@@ -2040,6 +2040,7 @@ class LevelEditor {
     if (this.isEditorPaused()) {
       // Manually update matrices for edited objects (scene.matrixWorldAutoUpdate is off)
       if (app.selectedObject) app.selectedObject.updateMatrixWorld();
+      app.level.syncRenderMatrices(); // Non-static blocks any tool changed, selected or not
       if (this.exclusiveAction?.group) this.exclusiveAction.group.updateOutlines(); // Block outlines follow edits
       this.controlsTransform.getHelper().updateMatrixWorld();
       this.controlsPutty.getHelper().updateMatrixWorld();

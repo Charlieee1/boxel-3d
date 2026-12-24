@@ -41,6 +41,7 @@ v2.9.4-m1.4.0
 - Added new snap mode - vertex-edge
 - Added extra level export options
 - Added play level buttons to level editor main menu
+- Added shrink/grow block support
 
 v2.9.4-m1.3.1
 - Fixed level caching
