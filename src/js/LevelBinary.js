@@ -1,7 +1,7 @@
 // Compact binary level format: the same level data as the JSON file, without the key names (see versioning.md)
 
 // 4-byte header written at the start of every file, kept equal to android/app/build.gradle's versionCode
-const BINARY_VERSION_CODE = 37;
+const BINARY_VERSION_CODE = 38;
 
 // Block classes by id, append-only: an id must never change meaning
 const BLOCK_CLASSES = ['cube', 'player', 'tip', 'bounce', 'checkpoint', 'spike', 'shrink', 'grow', 'resize', 'direction', 'gravity', 'grapple', 'finish', 'reset', 'control', 'power', 'teleport'];
