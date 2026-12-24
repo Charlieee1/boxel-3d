@@ -15,6 +15,7 @@ class StorageManager {
     this.thumbnailPrefix = 'thumbnail_';
     this.cachedLevelsKey = 'cachedLevels'; // Must not contain levelPrefix, getListOfLevels matches it anywhere in a key
     this.cachedLevelPacksKey = 'cachedLevelPacks'; // Same rule as cachedLevelsKey
+    this.savedGroupsKey = 'savedGroups'; // Same rule as cachedLevelsKey
     this.thumbnails = new Map(); // In-memory copy so thumbnails can be read synchronously
     this.thumbnailDB = this.openThumbnailDB();
     var loaded = this.migrateLocalThumbnails().then(() => this.loadThumbnails()).catch(err => console.error(err));
@@ -97,6 +98,17 @@ class StorageManager {
         catch (e) { console.error(e); }
       });
     });
+  }
+
+  removeThumbnails(keys) {
+    var prefix = this.thumbnailPrefix;
+    keys.forEach(key => {
+      this.thumbnails.delete(key);
+      localStorage.removeItem(prefix + key);
+    });
+    return this.thumbnailTransaction('readwrite', function(store) {
+      keys.forEach(function(key) { store.delete(key); });
+    }).catch(function(err) { console.error(err); });
   }
 
   getAllLocalStorage() {
@@ -222,6 +234,15 @@ class StorageManager {
     var cached = this.getCachedLevelPacks();
     delete cached[url];
     localStorage.setItem(this.cachedLevelPacksKey, JSON.stringify(cached));
+  }
+
+  // Level editor saved groups (Ctrl+Alt+C), first is the one Ctrl+Alt+V pastes
+  getSavedGroups() {
+    return JSON.parse(localStorage.getItem(this.savedGroupsKey) || '[]');
+  }
+
+  setSavedGroups(groups) {
+    localStorage.setItem(this.savedGroupsKey, JSON.stringify(groups));
   }
 
   // Mods clipboard text (Settings > Data), kept under its own key for mods to read
@@ -363,6 +384,7 @@ class StorageManager {
         autosave: 0,
         snap: 8,
         visualGrid: false,
+        arrowKeysFineControl: false, // Arrow key nudges step 1 unit instead of the snap
         thinBuildThickness: 16, // Thin/draw build strip width in world units
         drawBuildDensity: 5 // Draw build lays a strip every this many pointer moves
       },
@@ -372,6 +394,7 @@ class StorageManager {
         inputBuffer: 0,
         jumpIndicator: false,
         saveInvalidRuns: false,
+        teleportLines: false,
         zoom: 180
       },
       graphics: {
@@ -454,13 +477,43 @@ class StorageManager {
     }
   }
 
+  // Saves an export (text or binary) as a file, the native app writes it to Documents instead of downloading
+  async saveExportToFile(data, filename, mime) {
+    var isBinary = data instanceof Uint8Array;
+    var blob = new Blob([data], { type: mime });
+    var util = new Utility();
+
+    if (util.isNativeApp()) {
+      try {
+        var base64 = isBinary ? btoa(Array.from(data, byte => String.fromCharCode(byte)).join('')) : null;
+        const result = await Filesystem.writeFile({
+          path: filename,
+          data: base64 != null ? base64 : data,
+          directory: Directory.Documents,
+          encoding: base64 != null ? undefined : Encoding.UTF8, // Binary files are written from base64
+        });
+        alert('Success! Saved to ' + result.uri);
+      }
+      catch (err) {
+        console.error(err);
+        alert(JSON.stringify(err));
+      }
+    }
+    else {
+      saveAs(blob, filename);
+    }
+  }
+
   screenshot(options) {
     // Set default options
     options = Object.assign({
       width: 640,
       height: 360,
       zoom: 1,
-      save: false
+      save: false,
+      scene: null, // Renders this scene and camera as they are instead of the game view
+      camera: null,
+      badge: true
     }, options);
 
     var src = '';
@@ -468,14 +521,16 @@ class StorageManager {
     var heightOrigin = window.innerHeight;
     var zoomOrigin = app.graphics.camera.zoom;
     var pixelRatioOrigin = app.graphics.renderer.getPixelRatio();
-    
+
     // Update camera and renderer for screenshot
-    app.graphics.camera.zoom = options.zoom;
-    app.graphics.camera.aspect = options.width / options.height;
-    app.graphics.camera.updateProjectionMatrix();
+    if (options.camera == null) {
+      app.graphics.camera.zoom = options.zoom;
+      app.graphics.camera.aspect = options.width / options.height;
+      app.graphics.camera.updateProjectionMatrix();
+    }
     app.graphics.renderer.setPixelRatio(1);
     app.graphics.renderer.setSize(options.width, options.height);
-    app.graphics.renderer.render(app.graphics.scene, app.graphics.camera);
+    app.graphics.renderer.render(options.scene || app.graphics.scene, options.camera || app.graphics.camera);
     
     // Create a new 2D canvas from the three.js WebGL canvas
     const webglCanvas = app.graphics.renderer.domElement;
@@ -486,7 +541,7 @@ class StorageManager {
     ctx2d.drawImage(webglCanvas, 0, 0);
     
     // Add verification badge
-    if (app.isVerified()) {
+    if (options.badge && app.isVerified()) {
       ctx2d.save();
       ctx2d.font = '48px "Material Symbols Rounded", sans-serif';
       ctx2d.fillStyle = '#FFFFFF';

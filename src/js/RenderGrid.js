@@ -9,6 +9,7 @@ const LAYER_DEPTHS = [64, 256, 1024, 4096, 16384]; // Distance from z=0 where ea
 const _matrix = new Matrix4();
 const _frustum = new Frustum();
 const _box = new Box3();
+const _helperBox = new Box3();
 const _near = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
 const _far = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
 const _ndc = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
@@ -36,7 +37,8 @@ class RenderGrid {
     this.level = level;
     this.enabled = true;
     this.builtVersion = null;
-    this.layers = new Map(); // layer index -> { cellSize, zMin, zMax, cells: key -> { box, objects } }
+    this.builtHitboxes = false; // Whether the cells were built with hitbox helper bounds included
+    this.layers = new Map();// layer index -> { cellSize, zMin, zMax, cells: key -> { box, objects } }
     this.largeObjects = new Set(); // Objects too big for cells, each tested by its own box
     this.unboxed = new Set(); // Objects without geometry bounds, always drawn
     this.registered = new Set();
@@ -83,9 +85,21 @@ class RenderGrid {
     this.builtVersion = level.staticVersion;
   }
 
+  // Re-buckets one object that gameplay moved (ex: a teleported static), without walking the whole level
+  refreshObject(object) {
+    var entry = object._renderGrid;
+    if (entry == null || entry.grid !== this) return;
+    this.unregister(object);
+    this.register(object, entry.frame);
+  }
+
   register(object, frame) {
     _box.setFromObject(object);
-    var entry = { grid: this, frame: frame, matrix: object.matrixWorld.elements.slice(), cells: [], box: null };
+    if (this.builtHitboxes === true && object.getHelperBox != null) {
+      var helperBox = object.getHelperBox(_helperBox); // Hitboxes shown: cull by visual and hitbox together, so helpers that stick out stay drawn
+      if (helperBox != null) _box.union(helperBox);
+    }
+    var entry ={ grid: this, frame: frame, matrix: object.matrixWorld.elements.slice(), cells: [], box: null };
     object._renderGrid = entry;
     this.registered.add(object);
     var isNeverCulled = object.getObjectByProperty('frustumCulled', false) != null; // Animated models move past their bounds
@@ -172,9 +186,14 @@ class RenderGrid {
     return range;
   }
 
-  // Level objects the camera may see: statics in visible cells, plus moving and actively edited ones
-  getVisibleObjects(camera, extraObjects = []) {
+  // Level objects the camera may see: statics in visible cells, plus moving and actively edited ones; `isHidden` drops editor-hidden ones (not the edited ones)
+  getVisibleObjects(camera, extraObjects = [], isHidden = null) {
     var level = this.level;
+    var hitboxes = level.helpers.visible === true;
+    if (this.builtHitboxes !== hitboxes) {
+      this.builtHitboxes = hitboxes;
+      this.clear(); // Toggling hitboxes changes the bounds objects are bucketed by
+    }
     if (this.builtVersion !== level.staticVersion) {
       if (this.builtVersion == null) this.build();
       else this.refresh();
@@ -182,7 +201,8 @@ class RenderGrid {
 
     var frame = ++this.frame;
     var visible = [];
-    var add = function(object) {
+    var add = function(object, isForced) {
+      if (isForced !== true && isHidden != null && isHidden(object)) return;
       if (object._renderFrame !== frame && object.parent === level) {
         object._renderFrame = frame;
         visible.push(object);
@@ -210,18 +230,18 @@ class RenderGrid {
     this.largeObjects.forEach(function(object) {
       if (_frustum.intersectsBox(object._renderGrid.box)) add(object);
     });
-    this.unboxed.forEach(add);
-    level.getDynamicObjects().forEach(add);
-    extraObjects.forEach(add);
+    this.unboxed.forEach(object => add(object));
+    level.getDynamicObjects().forEach(object => add(object));
+    extraObjects.forEach(object => add(object, true));
     return visible;
   }
 
   // Swaps the level's children for only what the camera can see, until end() restores them
-  begin(camera, extraObjects) {
+  begin(camera, extraObjects, isHidden = null) {
     this.end(); // A render that threw never restored the lists
     if (this.enabled == false) return;
     var level = this.level;
-    var visible = this.getVisibleObjects(camera, extraObjects);
+    var visible = this.getVisibleObjects(camera, extraObjects, isHidden);
     this.savedChildren = level.children;
     level.children = visible;
 

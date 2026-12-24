@@ -9,12 +9,13 @@ import { Graphics } from './Graphics.js';
 import { storage } from './StorageManager.js';
 import { Collision } from './Collision.js';
 import { Background } from './Background.js';
-import { Level } from './Level.js';
+import { Level, flattenLevelChildren } from './Level.js';
 import { convertLevel } from './LevelCompatibility.js';
 import { PhysicsGrid } from './PhysicsGrid.js';
 import { PhysicsLayers } from './PhysicsLayers.js';
 import { RenderGrid } from './RenderGrid.js';
 import { LevelHistory } from './LevelHistory.js';
+import { SavedGroups } from './SavedGroups.js';
 import { Player } from './entities/Player.js';
 import { Mouse } from './Mouse.js';
 import { LevelEditor } from './LevelEditor.js';
@@ -35,6 +36,7 @@ class App {
     this.engine = Engine.create();
     this.util = new Utility();
     this.state = 'home';
+    this.levelOrigin = 'level-picker'; // Page the running level was started from, see playLevel()
     this.animation = new Animation();
     this.storage = storage;
     this.updateMath(this.storage.getSettings()); // Before any physics body is built
@@ -64,8 +66,11 @@ class App {
     this.assets = new Assets();
     this.level = new Level();
     this.levelHistory = new LevelHistory();
+    this.savedGroups = new SavedGroups();
     this.scene.add(this.level);
     this.scene.add(this.level.helpers);
+    this.scene.add(this.level.teleportLines);
+    this.scene.add(this.level.playerRoute);
     this.scene.add(this.player.light); // Out of the player so hiding it never changes the light count (see Player.syncLight)
 
     // Only bodies near moving ones are collision-checked, and only what the camera sees is drawn while playing
@@ -75,7 +80,7 @@ class App {
     this.scene.onBeforeRender = (renderer, scene, camera) => {
       this.updateCameraFar(camera);
       this.player.syncLight();
-      if (this.isRenderGridActive()) this.renderGrid.begin(camera, this.getActiveEditorObjects());
+      if (this.isRenderGridActive()) this.renderGrid.begin(camera, this.getActiveEditorObjects(), this.getLayerHiddenFilter());
     };
     this.scene.onAfterRender = () => this.renderGrid.end();
 
@@ -209,6 +214,7 @@ class App {
       var tickStart = performance.now();
       Engine.update(this.engine, delay);
       this.tickTime = performance.now() - tickStart;
+      this.level.recordPlayerRoutePoint(); // Player route: the real tick position, nothing happens while the route is off
       this.player.jumpPending = false; // Any pending jump force was applied (and cleared) by this tick
 
       // Deterministic mode: fall-out kills and death respawn run on physics ticks, not render frames/setTimeout
@@ -275,6 +281,7 @@ class App {
       this.eventRenderUpdated.detail.alpha = alpha;
       window.dispatchEvent(this.eventRenderUpdated);
     }
+    else this.level.syncRenderMatrices(); // While playing, updateChildren above already does this per moving block
 
     // Update network animations (tweens)
     this.multiplayer.render(delta, alpha);
@@ -332,7 +339,7 @@ class App {
   }
 
   resetScene(render = true) {
-    app.camera.position.z = app.camera.position.zDefault;
+    if (app.isGameplayCamera()) app.camera.position.z = app.camera.position.zDefault; // A kept editor camera keeps its own zoom through deaths and retries
     this.player.removeRope();
     this.level.removeParticles();
     this.level.resetLevel();
@@ -361,11 +368,19 @@ class App {
     return this.physicsLayers.isLayered() ? this.player.position.z : 0;
   }
 
+  // Whether gameplay owns the camera right now - camera-unlocked editor play keeps the editor's own camera instead
+  isGameplayCamera() {
+    return this.levelEditor == null || this.levelEditor.isCameraUnlocked() == false;
+  }
+
   updateCamera() {
-    this.camera.position.x = this.player.position.x;
-    this.camera.position.y = this.player.position.y + this.camera.tilt;
-    if (this.physicsLayers.isLayered()) this.camera.position.z = this.camera.position.zDefault + this.getCameraDepth(); // Follows the player between layers
-    this.camera.updateMatrixWorld();
+    // Camera-unlocked play keeps the editor camera, so only the event fires for anything following it
+    if (this.isGameplayCamera()) {
+      this.camera.position.x = this.player.position.x;
+      this.camera.position.y = this.player.position.y + this.camera.tilt;
+      if (this.physicsLayers.isLayered()) this.camera.position.z = this.camera.position.zDefault + this.getCameraDepth(); // Follows the player between layers
+      this.camera.updateMatrixWorld();
+    }
 
     // Dispatch render event
     window.dispatchEvent(this.eventCameraUpdated);
@@ -470,15 +485,19 @@ class App {
     }
   }
 
-  updateGravity(angle) { // between -1, and 1 directionally
+  updateGravity(angle, strength = 1) { // between -1, and 1 directionally; strength multiplies the level's gravity (gravity blocks)
     var vector = this.util.getVectorFromAngle(angle);
     var gravity = app.engine.world.gravity;
     var scale = 1;
     gravity.x = vector.x;
     gravity.y = vector.y;
+    gravity.scale = 0.001 * app.level.gravity * strength; // Same as Level.setGravity at strength 1
 
     // Animate camera
-    if (angle != null && app.cameraRotation == true) {
+    if (app.isGameplayCamera() == false) {
+      app.background.animateScale(1); // Camera-unlocked play: gravity must not roll the kept editor camera either
+    }
+    else if (angle != null && app.cameraRotation == true) {
       angle *= -1;
       scale = (Math.abs((angle + Math.PI) % (Math.PI)) / (Math.PI / 2)) + 1; // 0deg = 1, 90deg = 2
 
@@ -537,6 +556,11 @@ class App {
     return (this.state == 'level-editor' && this.levelEditor != null) ? this.levelEditor.getActiveObjects() : [];
   }
 
+  // Blocks hidden by editor layers, null when none are
+  getLayerHiddenFilter() {
+    return (this.state == 'level-editor' && this.levelEditor != null) ? this.levelEditor.getLayerHiddenFilter() : null;
+  }
+
   // Drops what the culling grids and caches still hold of a cleared level, so its blocks can be freed
   releaseLevelReferences() {
     this.renderGrid.clear();
@@ -553,7 +577,7 @@ class App {
       this.levelOrderVersion = this.level.staticVersion;
     }
     var order = this.levelOrder;
-    var objects = this.renderGrid.getVisibleObjects(this.camera, this.getActiveEditorObjects());
+    var objects = this.renderGrid.getVisibleObjects(this.camera, this.getActiveEditorObjects(), this.getLayerHiddenFilter());
     return objects.sort((a, b) => (order.has(a) ? order.get(a) : Infinity) - (order.has(b) ? order.get(b) : Infinity));
   }
 
@@ -591,7 +615,7 @@ class App {
     setDeterministicMath(isDeterministic ? settings.general.deterministicMath : null);
   }
 
-  exitCampaign(keepCheckpoint = false, page = 'level-picker') {
+  exitCampaign(keepCheckpoint = false, page = app.levelOrigin) {
     app.play = false;
     app.resetScene();
     app.level.clearLevel();
@@ -608,10 +632,12 @@ class App {
     app.timer.start();
     app.player.resumeRestart(); // Continue a death respawn held by the editor's pause (fresh starts already cancelled it)
 
-    // Adjust camera zoom and save a straight-on camera as the orbit reset state
-    app.camera.position.zDefault = app.level.zoom || app.storage.readSettings().invalidatingSettings.zoom;
-    app.camera.position.z = app.camera.position.zDefault;
-    app.saveOrbitState();
+    // Adjust camera zoom and save a straight-on camera as the orbit reset state, skipped while the editor camera is kept
+    if (app.isGameplayCamera()) {
+      app.camera.position.zDefault = app.level.zoom || app.storage.readSettings().invalidatingSettings.zoom;
+      app.camera.position.z = app.camera.position.zDefault;
+      app.saveOrbitState();
+    }
 
     // Play jump sound
     this.assets.audio.play('jump');
@@ -644,6 +670,8 @@ class App {
 
     // Load level if json exists
     if (options.json) {
+      // Exiting returns to the page this run was started from, read here because every run starts in this function
+      app.levelOrigin = app.state == 'level-manager' ? 'level-manager' : 'level-picker';
       app.player.cancelRestart(); // clear stale kill()-timer/physics-bias carryover from a prior level, same as retryLevel() does
       if (app.storage.readSettings().invalidatingSettings.deterministic === true) app.player.resetDeterministicPhysics();
 
@@ -659,12 +687,13 @@ class App {
       if (theme == null) theme = app.level.getTheme('classic');
       // Old Backgrounds: force the classic background and default block colour on every level
       var oldBackgrounds = storageSettings.theme.oldBackgrounds == true;
-      var levelJSON = options.json;
+      // Gameplay gets the blocks of the editor's groups in file order, on a copy so the source data stays untouched
+      var levelJSON = Object.assign({}, options.json, { children: flattenLevelChildren(options.json.children) });
       if (oldBackgrounds) {
         var levelDefaults = [theme.color, options.json.properties.defaultBlockColor].filter(color => color).map(color => color.toLowerCase()); // The level's own default colours
         theme = app.level.getTheme('classic');
         // Blocks explicitly set to a level default colour get classic's too, on a copy so the source data stays untouched
-        levelJSON = Object.assign({}, options.json, { children: options.json.children.map(child => {
+        levelJSON = Object.assign({}, levelJSON, { children: levelJSON.children.map(child => {
           var isDefault = child.class != 'player' && typeof child.color == 'string' && levelDefaults.includes(child.color.toLowerCase());
           return isDefault ? Object.assign({}, child, { color: theme.color }) : child;
         })});
@@ -769,8 +798,17 @@ class App {
     return settings.invalidatingSettings.jumpIndicator !== true;
   }
 
+  isTeleportLinesValid() {
+    var settings = app.storage.readSettings();
+    return settings.invalidatingSettings.teleportLines !== true;
+  }
+
+  isCameraLockValid() {
+    return this.isGameplayCamera();
+  }
+
   isVerified() {
-    return this.isInputBufferValid() && this.isDebugValid() && this.isZoomValid() && this.isDeterministicValid() && this.isJumpIndicatorValid();
+    return this.isInputBufferValid() && this.isDebugValid() && this.isZoomValid() && this.isDeterministicValid() && this.isJumpIndicatorValid() && this.isTeleportLinesValid() && this.isCameraLockValid();
   }
 }
 

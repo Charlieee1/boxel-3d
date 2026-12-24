@@ -1,17 +1,9 @@
 # Bugs
 
 # Level editor improvements
-- Saved object groups
-- Allow combinations of modes and easy switching
 - Plugins
 - Group modify (be able to change many models at once)
-- Gameplay/deco layers
-- Level editor camera while gameplay is running (player death does not restart level)
 - Level editor guide
-- Proper intangible objects
-- Automatically reset (restart) level when making modifications
-- Better platformer friction
-- Fine control block properties
 
 # Settings
 - External resources
@@ -21,14 +13,16 @@
 - Allow using any old physics
   - Disable interpolation
   - Control interpolation frames separate from rendered frames
+- Export to vanilla savefile
+- Debug mode improvements
+  - Squash to 16 zscale
+  - Hide normal visuals
 
 # QOL
-- Lines from teleport blocks to destinations
-  - For gameplay, invalidating toggle like debug mode
-  - For level editor, setting
 - Show only levels not completed by player in level select menu
 - Pre-load next level
 - Rewrite matter.js into rust
+- Link to level file for external levels in level search menu
 
 # Extra features
 - Gravity preservation glitch working for campaign levels
@@ -45,16 +39,22 @@
 - Resizable game popup
 - Change UI colouring and style
 - Light blocks and baked lighting
+- Connect nonstatic blocks with spider ropes
 - Trigger blocks
   - Can affect
-    - Position
-    - Rotation
-    - Scale
-    - Velocity
-    - Angular velocity
-    - Intangibility
-    - Visibility
-    - Level-specific UI
+    - Blocks
+      - Position
+      - Rotation
+      - Scale
+      - Velocity
+      - Angular velocity
+      - Intangibility
+      - Visibility
+      - Static/nonstatic
+      - Colour
+    - Level-specific UI (multiple slots)
+    - Gravity direction+scale
+    - Global trigger block variables
 - True 3d physics
 - 3d gameplay
   - Mouse look

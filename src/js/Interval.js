@@ -62,6 +62,8 @@ class Interval {
 
   resume(i) {
     this.loops[i].paused = false;
+    this.loops[i].timestamp = this.threadTimestamp; // The first delta after resuming doesn't include the paused time
+    this.loops[i].sum = 0;
   }
 
   update(timestamp) {

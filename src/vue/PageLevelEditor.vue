@@ -1,9 +1,11 @@
 <script setup>
-  import { onMounted, onUnmounted, ref } from 'vue';
+  import { onMounted, onUnmounted, ref, toRaw } from 'vue';
   import ButtonSettings from './ButtonSettings.vue';
   import Controls from './Controls.vue';
   import FancyPopup from './FancyPopup.vue';
   import PopupCommandPalette from './PopupCommandPalette.vue';
+  import PopupLayers from './PopupLayers.vue';
+  import PopupSavedGroups from './PopupSavedGroups.vue';
   import ThemedIcon from './ThemedIcon.vue';
   import { themes } from '../js/Data.js';
   import * as keybinds from '../js/Keybinds.js';
@@ -26,7 +28,8 @@
   const levelUITextValue = ref(app.level.levelUIText || '');
   const authorValue = ref(app.level.author || '');
   const physics3dValue = ref(app.level.physics3d || '2d');
-  const resetPropertiesPopupVisible = ref(false);
+  const gravityValue = ref(app.level.gravity);
+  const blockPropertiesPopupVisible = ref(false);
   const isClosed = ref(true); // Popup animation state
   const isSettingsOpen = ref(false); // Editor/game keys are ignored while settings is open
   let isPausedBySettings = false; // Settings paused a running playtest, so closing it resumes
@@ -37,6 +40,9 @@
   const blockTypePickerVisible = ref(false);
   const hoveredBlockType = ref(null);
   const commandPaletteVisible = ref(false);
+  const savedGroupsVisible = ref(false);
+  const layersVisible = ref(false);
+  const SAVED_GROUP_EDITING_LABEL = 'Editing Saved Group (exit returns to level)';
 
   // Level editor keybind actions by Keybinds.js id, run by keydown and by the command palette
   const EDITOR_ACTIONS = {
@@ -46,9 +52,9 @@
     editorRedo: () => app.levelEditor.redo(),
     editorMoveTool: () => setTransformMode({ detail: 'translate' }),
     editorScaleTool: () => {
-      // Pressed again in multiselect transform: cycles the scale lock instead
-      if (app.levelEditor.isMultiselectTransform() && app.levelEditor.selectedMode === 'scale') {
-        app.levelEditor.cycleMultiselectScaleMode();
+      // Pressed again in scale mode: cycles the scale lock instead
+      if (app.levelEditor.selectedMode === 'scale' && app.levelEditor.getScaleMode() != null) {
+        app.levelEditor.cycleScaleMode();
         updateScaleLockRow();
       }
       else setTransformMode({ detail: 'scale' });
@@ -61,15 +67,37 @@
       setTransformMode({ detail: 'rotate' });
     },
     editorPuttyTool: () => setTransformMode({ detail: 'putty' }),
+    editorNudgeLeft: () => arrowPressed(-1, 0),
+    editorNudgeRight: () => arrowPressed(1, 0),
+    editorNudgeUp: () => arrowPressed(0, 1),
+    editorNudgeDown: () => arrowPressed(0, -1),
+    editorArrowMode: () => app.levelEditor.toggleArrowMode(),
+    editorSwitchPuttyNode: () => app.levelEditor.switchPuttyNode(),
+    editorPanLeft: () => app.levelEditor.holdCameraKey('pan', -1, 0),
+    editorPanRight: () => app.levelEditor.holdCameraKey('pan', 1, 0),
+    editorPanUp: () => app.levelEditor.holdCameraKey('pan', 0, 1),
+    editorPanDown: () => app.levelEditor.holdCameraKey('pan', 0, -1),
+    editorOrbitLeft: () => app.levelEditor.holdCameraKey('orbit', -1, 0),
+    editorOrbitRight: () => app.levelEditor.holdCameraKey('orbit', 1, 0),
+    editorOrbitUp: () => app.levelEditor.holdCameraKey('orbit', 0, 1),
+    editorOrbitDown: () => app.levelEditor.holdCameraKey('orbit', 0, -1),
+    editorZoomIn: () => app.levelEditor.holdCameraKey('zoom', 0, 1),
+    editorZoomOut: () => app.levelEditor.holdCameraKey('zoom', 0, -1),
     editorDuplicate: () => duplicateSelectedObject(),
-    editorDelete: () => app.levelEditor.deleteSelectedObject(),
+    editorDelete: () => { if (app.levelEditor.isFastBuildActive() == false) app.levelEditor.deleteSelectedObject(); }, // Fast builds hold it to erase clicked blocks
+    editorCopyGroup: () => app.savedGroups.copySelection(),
+    editorPasteGroup: () => {
+      if (app.levelEditor.canPerformEditorAction() || app.levelEditor.isMultiselectTransform()) savedGroupsVisible.value = true;
+    },
+    editorPasteLastGroup: () => app.savedGroups.pasteFirst(),
+    editorGroup: () => app.levelEditor.groupSelection(),
+    editorUngroup: () => app.levelEditor.ungroupSelection(),
     editorMoveToCurrentZ: () => app.levelEditor.resetZAxis(),
     editorToggleIntangibility: () => {
-      if (app.levelEditor.isMultiselectTransform()) app.levelEditor.toggleGroupIntangibility();
-      else app.levelEditor.toggleIntangibility();
+      if (app.levelEditor.canPerformEditorAction() || app.levelEditor.isMultiselectTransform()) toggleIntangible();
     },
     editorConfirm: () => { if (app.levelEditor.canConfirmAction()) app.levelEditor.confirmAction(); },
-    editorCancel: () => app.levelEditor.cancelAction(),
+    editorCancel: () => { if (app.levelEditor.cancelMode() == false && drawMode.value == 'erase') setDrawMode('draw'); }, // The eraser tool is the last mode turned off
     editorBlockTypePicker: () => app.levelEditor.enterSelectBlockTypeMode(),
     editorToggleMultiselect: () => app.levelEditor.toggleMultiselect(),
     editorFlipStart: () => app.levelEditor.armFlipChord(),
@@ -87,19 +115,52 @@
     editorToggleDrawBuild: () => app.levelEditor.toggleDrawBuild(),
     editorToggleHoverPreview: () => app.levelEditor.toggleHoverPreview(),
     editorCutOut: () => app.levelEditor.enterCutOutMode(),
-    editorChain: () => app.levelEditor.armChainMode()
+    editorChain: () => app.levelEditor.armChainMode(),
+    editorToggleArrowFineControl: () => toggleSetting('levelEditor.arrowKeysFineControl'),
+    editorToggleGrid: () => toggleSetting('levelEditor.visualGrid'),
+    editorToggleDebugMode: () => app.level.showHelpers(toggleSetting('invalidatingSettings.hitboxes')), // Same as the Settings checkbox
+    editorSetSnap: () => openSetSnapPopup(),
+    editorManageLayers: () => layersVisible.value = true,
+    editorToggleTeleportVisualizer: () => app.level.toggleTeleportLines(), // Visibility only, the Settings checkbox stays as it is
+    editorTogglePlayerRoute: () => app.level.togglePlayerRoute(), // Visibility only, turning it on starts a fresh route
+    editorPlayWithoutCameraLock: () => playCurrentLevel({ cameraUnlocked: true }),
+    editorResetState: () => {
+      if (app.levelEditor.resetEditorState() == false) return;
+      setDrawMode('draw'); // The eraser tool is page state, the rest is reset above
+      currentZ.value = 0;
+      updateScaleLockRow();
+    }
   };
+
+  // Flips a boolean setting at a path like 'levelEditor.visualGrid' and applies it, returns the new value
+  function toggleSetting(path) {
+    var settings = app.storage.getSettings();
+    var keys = path.split('.');
+    var key = keys.pop();
+    var group = keys.reduce((object, name) => object[name], settings);
+    group[key] = !group[key];
+    app.updateSettings(settings);
+    return group[key];
+  }
 
   // Plain keydown candidates; flip-chord keys only count while a flip is pending, drag-move/Shift are handled as held keys
   const EDITOR_KEYDOWN_ACTIONS = Object.keys(EDITOR_ACTIONS).filter(id => keybinds.getAction(id).chord !== true);
   const EDITOR_CHORD_ACTIONS = Object.keys(EDITOR_ACTIONS).filter(id => keybinds.getAction(id).chord === true);
   // Repeat-guarded so held-key auto-repeat can't flood history
-  const NO_REPEAT_ACTIONS = ['editorFlipStart', 'editorFlipVertical', 'editorFlipHorizontal', 'editorToggleForceBuild', 'editorDeselect'];
+  const NO_REPEAT_ACTIONS = ['editorFlipStart', 'editorFlipVertical', 'editorFlipHorizontal', 'editorToggleForceBuild', 'editorDeselect', 'editorArrowMode', 'editorSwitchPuttyNode', 'editorGroup', 'editorUngroup'];
+
+  // Camera key actions released on keyup: [action id, kind, x, y]
+  const CAMERA_KEY_RELEASES = [
+    ['editorPanLeft', 'pan', -1, 0], ['editorPanRight', 'pan', 1, 0], ['editorPanUp', 'pan', 0, 1], ['editorPanDown', 'pan', 0, -1],
+    ['editorOrbitLeft', 'orbit', -1, 0], ['editorOrbitRight', 'orbit', 1, 0], ['editorOrbitUp', 'orbit', 0, 1], ['editorOrbitDown', 'orbit', 0, -1],
+    ['editorZoomIn', 'zoom', 0, 1], ['editorZoomOut', 'zoom', 0, -1]
+  ];
 
   // "P" command palette entries, from the keybind catalog
   const PALETTE_COMMANDS = keybinds.KEYBIND_ACTIONS.filter(action => action.palette).map(action => ({
     label: action.label,
     shorthand: action.shorthand,
+    description: action.description,
     action: () => EDITOR_ACTIONS[action.id]()
   }));
 
@@ -110,17 +171,17 @@
     { type: 'bounce', label: 'Bounce', icon: 'bounce.svg' },
     { type: 'checkpoint', label: 'Checkpoint', icon: 'checkpoint.svg' },
     { type: 'spike', label: 'Spike', icon: 'spike.svg' },
-    { type: 'resize', label: 'Resize', icon: 'grow.svg' },
+    { type: 'resize', label: 'Resize', icon: 'resize.svg' },
     { type: 'direction', label: 'Direction', icon: 'direction.svg' },
     { type: 'gravity', label: 'Gravity', icon: 'gravity.svg' },
     { type: 'grapple', label: 'Grapple', icon: 'grapple.svg' },
     { type: 'finish', label: 'Finish', icon: 'finish.svg' },
     { type: 'reset', label: 'Reset', icon: 'reset.svg' },
+    { type: 'shrink', label: 'Shrink', icon: 'shrink.svg' },
+    { type: 'grow', label: 'Grow', icon: 'grow.svg' },
     { type: 'control', label: 'Control', icon: 'control.svg' },
     { type: 'power', label: 'Power', icon: 'power.svg' },
-    { type: 'teleport', label: 'Teleport', icon: 'teleport.svg' },
-    null,
-    null
+    { type: 'teleport', label: 'Teleport', icon: 'teleport.svg' }
   ];
 
   // Default property set and per-block-type overrides for the object-options properties panel
@@ -128,10 +189,12 @@
     default: {
       static: true,
       friction: true,
+      controlFriction: false,
       text: true,
       color: true,
       opacity: true,
-      deathBlock: false
+      deathBlock: false,
+      intangible: true
     },
     overrides: {
       'cube': { text: false, deathBlock: true },
@@ -145,10 +208,13 @@
       'grapple': { text: false },
       'finish': { text: false },
       'reset': { friction: false, text: false },
-      'control': { friction: false, text: false },
+      'shrink': { friction: false, text: false },
+      'grow': { friction: false, text: false },
+      'control': { friction: false, controlFriction: true, text: false },
       'power': { friction: false, text: false },
       'teleport': { friction: false },
-      'player': { static: false, text: false, color: false }
+      'player': { static: false, text: false, color: false, intangible: false },
+      'multiselection': { static: false, friction: false, text: false } // Colour, opacity, death block and intangible apply to its blocks
     }
   };
 
@@ -173,10 +239,10 @@
   const EXCLUSIVE_ACTION_STAGE_LABELS = {
     'fast-build': { create: 'Create', scale: 'Scale', rotate: 'Rotate', move: 'Move' },
     // "anchor" only occurs for "P" chain, which reuses this same 'multiselect' name/staging (see LevelEditor.armChainMode()).
-    'multiselect': { marquee: 'Box Select', refine: 'Refine', transform: 'Transform', anchor: 'Mark Anchors' }
+    'multiselect': { marquee: 'Box Select', transform: 'Transform', anchor: 'Mark Anchors' }
   };
 
-  // Third row shown during multiselect transform + scale mode, reflecting the current scale-lock cycle
+  // Row shown in scale mode (single blocks or multiselect transform), reflecting the current scale-lock cycle
   const SCALE_LOCK_LABELS = {
     'free': 'Scale (Unlocked)',
     'xy-locked': 'Scale (Locked XY)',
@@ -218,7 +284,7 @@
     forceBuildRowActive = false;
   }
 
-  // Shows/hides the persistent "Vertex Snap"/"Centre Snap" row (","), same independent-of-the-stack mechanism as Force Build.
+  // Shows/hides the persistent "Vertex Snap"/"Centre Snap"/"Vertex-Edge Snap" row (","), same independent-of-the-stack mechanism as Force Build.
   let snapModeRowActive = false;
   let currentSnapModeLabel = null;
 
@@ -228,12 +294,21 @@
       snapModeRowActive = false;
       currentSnapModeLabel = null;
     }
-    var label = e.detail.mode === 'vertex' ? 'Vertex Snap' : e.detail.mode === 'centre' ? 'Centre Snap' : null;
+    var label = e.detail.mode === 'vertex' ? 'Vertex Snap' : e.detail.mode === 'centre' ? 'Centre Snap' : e.detail.mode === 'vertex-edge' ? 'Vertex-Edge Snap' : null;
     if (label) {
       addRow(label);
       currentSnapModeLabel = label;
       snapModeRowActive = true;
     }
+  }
+
+  // Shows/hides the persistent "3D Arrow Keys" row (Tab), same independent-of-the-stack mechanism as Force Build
+  let arrowMode3dRowActive = false;
+
+  function onArrowMode3dChanged(e) {
+    if (e.detail.is3d && !arrowMode3dRowActive) addRow('3D Arrow Keys');
+    else if (!e.detail.is3d && arrowMode3dRowActive) removeRowByText('3D Arrow Keys');
+    arrowMode3dRowActive = e.detail.is3d;
   }
 
   // Shows/hides/refreshes the scale-lock row based on current mode + multiselect transform state
@@ -243,8 +318,8 @@
       currentScaleLockLabel = null;
       scaleLockRowActive = false;
     }
-    if (app.levelEditor.isMultiselectTransform() && selectedMode.value === 'scale') {
-      var mode = app.levelEditor.exclusiveAction?.scaleMode || 'free';
+    var mode = app.levelEditor.getScaleMode();
+    if (mode != null && selectedMode.value === 'scale') {
       currentScaleLockLabel = SCALE_LOCK_LABELS[mode];
       addRow(currentScaleLockLabel);
       scaleLockRowActive = true;
@@ -252,6 +327,7 @@
   }
 
   function onLevelEditorActionStarted(e) {
+    updateScaleLockRow(); // Single-block scale lock is off during actions
     if (e.detail.name === 'select-block-type') blockTypePickerVisible.value = true;
     // "P" chain reuses the 'multiselect' action name/staging (purpose 'chain') - show "Chain" instead of "Multiselect".
     const label = (e.detail.name === 'multiselect' && e.detail.purpose === 'chain') ? 'Chain' : EXCLUSIVE_ACTION_LABELS[e.detail.name];
@@ -265,8 +341,9 @@
     if (e.detail.name === 'select-block-type') {
       blockTypePickerVisible.value = false;
       hoveredBlockType.value = null;
+      pickerCursor = null;
     }
-    if (!EXCLUSIVE_ACTION_LABELS[e.detail.name]) return;
+    if (!EXCLUSIVE_ACTION_LABELS[e.detail.name]) return updateScaleLockRow();
     if (scaleLockRowActive) {
       removeRowByText(currentScaleLockLabel);
       currentScaleLockLabel = null;
@@ -282,6 +359,14 @@
       removeRowByText(currentActionLabel);
       currentActionLabel = null;
     }
+    updateScaleLockRow(); // Back to the single-block scale lock
+  }
+
+  // Switching between a level and a saved group: the next play starts a fresh run
+  function onSavedGroupEditingChanged(e) {
+    pausedCameraRoll = null;
+    if (e.detail) addRow(SAVED_GROUP_EDITING_LABEL);
+    else removeRowByText(SAVED_GROUP_EDITING_LABEL);
   }
 
   // Mouse hover on a picker tile: updates the highlight and drives the live type-preview in LevelEditor.js.
@@ -289,6 +374,29 @@
     hoveredBlockType.value = type;
     if (type != null) app.levelEditor.hoverBlockType(type);
     else app.levelEditor.clearHoveredBlockType();
+  }
+
+  // Arrow keys: move the block picker's cursor while it's open, otherwise edit with the active gizmo
+  function arrowPressed(dirX, dirY) {
+    if (app.levelEditor.exclusiveAction?.name === 'select-block-type') movePickerCursor(dirX, dirY);
+    else app.levelEditor.nudgeSelection(dirX, dirY);
+  }
+
+  // The first press highlights row 2, column 2 (Resize), later presses move from the highlighted tile, clamped to the 4x4 grid
+  let pickerCursor = null; // Grid index the arrows are on, kept for empty tiles which have no type to look up
+
+  function movePickerCursor(dirX, dirY) {
+    var hovered = BLOCK_TYPE_GRID.findIndex(entry => entry != null && entry.type == hoveredBlockType.value);
+    var index = hovered !== -1 ? hovered : pickerCursor; // The mouse may have moved the highlight since
+    if (index == null) index = 5;
+    else {
+      var column = Math.max(0, Math.min(3, index % 4 + dirX));
+      var row = Math.max(0, Math.min(3, Math.floor(index / 4) - dirY)); // Up is the previous row
+      index = row * 4 + column;
+    }
+    pickerCursor = index;
+    var entry = BLOCK_TYPE_GRID[index];
+    hoverBlockType(entry ? entry.type : null); // Empty tiles mean no change
   }
 
   // ESC/overlay-click close: revert the live preview and end the submode without saving history, same as the "V" cancel action.
@@ -371,7 +479,9 @@
     window.addEventListener('forceBuildEnabled', onForceBuildEnabled);
     window.addEventListener('forceBuildDisabled', onForceBuildDisabled);
     window.addEventListener('snapModeChanged', onSnapModeChanged);
+    window.addEventListener('arrowMode3dChanged', onArrowMode3dChanged);
     window.addEventListener('hardExitLevelEditor', hardExit);
+    window.addEventListener('savedGroupEditingChanged', onSavedGroupEditingChanged);
   }
 
   function removeEventListeners() {
@@ -397,7 +507,9 @@
     window.removeEventListener('forceBuildEnabled', onForceBuildEnabled);
     window.removeEventListener('forceBuildDisabled', onForceBuildDisabled);
     window.removeEventListener('snapModeChanged', onSnapModeChanged);
+    window.removeEventListener('arrowMode3dChanged', onArrowMode3dChanged);
     window.removeEventListener('hardExitLevelEditor', hardExit);
+    window.removeEventListener('savedGroupEditingChanged', onSavedGroupEditingChanged);
   }
 
   function popupOpened() {
@@ -495,38 +607,47 @@
   }
 
   function pauseLevel() {
+    var wasCameraUnlocked = app.levelEditor.isCameraUnlocked(); // Its camera is already the editor's, so nothing is recovered below
     // Remember the gravity camera roll so resuming the run restores it
     if (app.play == true) {
       pausedCameraRoll = app.camera.rotation.z;
       pausedStaticVersion = app.level.staticVersion;
+      app.levelEditor.runPaused();
     }
     objectTypeVisible.value = true;
     app.pauseLevel();
     app.levelEditor.setPlaytesting(false);
     app.level.deselectLevel();
     app.levelEditor.controlsOrbit.enabled = true;
-    app.levelEditor.controlsOrbit.reset();
-    app.levelEditor.controlsOrbit.target.copy(app.player.position);
-    app.updateCamera();
+    if (wasCameraUnlocked == false) {
+      app.levelEditor.controlsOrbit.reset();
+      app.levelEditor.controlsOrbit.target.copy(app.player.position);
+      app.updateCamera();
+    }
     app.background.visible = false;
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
   }
   
-  function playCurrentLevel() {
+  // `options.cameraUnlocked`: "Play Without Camera Lock" keeps the editor camera and leaves the mouse on it (the play button passes its click event, which has no such field)
+  function playCurrentLevel(options) {
+    if (app.play == true) return; // Already playing: restarting the run is the rewind button's job
     var isResuming = pausedCameraRoll != null;
+    var isCameraUnlocked = options?.cameraUnlocked === true;
+    app.levelEditor.setCameraUnlocked(isCameraUnlocked); // Before startLevel and the camera setup below, which read it
+    app.levelEditor.runEnded(); // The run moves objects again
     app.levelEditor.setPlaytesting(true);
     objectTypeVisible.value = false;
     app.background.visible = true;
     app.level.deselectLevel();
-    app.levelEditor.controlsOrbit.enabled = false;
-    app.levelEditor.controlsOrbit.reset();
+    app.levelEditor.controlsOrbit.enabled = isCameraUnlocked; // Camera-unlocked play keeps the editor camera movable
+    if (isCameraUnlocked == false) app.levelEditor.controlsOrbit.reset();
     app.levelEditor.controlsTransform.detach();
     app.levelEditor.controlsPutty.detach();
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
 
     // Resuming a paused run continues where it left off, so skip the fresh-start setup
     if (isResuming) {
-      app.camera.rotation.z = pausedCameraRoll;
+      if (isCameraUnlocked == false) app.camera.rotation.z = pausedCameraRoll; // The kept editor camera isn't rolled
       pausedCameraRoll = null;
       if (app.level.staticVersion !== pausedStaticVersion) app.physicsGrid.refresh(); // Blocks were edited while paused
     }
@@ -557,6 +678,7 @@
   function setSelectedObject(e) {
     if (e.detail) updateCoordinates(e.detail.position);
     selectedObject.value = e.detail;
+    propertyRevision.value++; // Same object after an edit doesn't retrigger the ref
   }
 
   function toggleSelectedObjectStaticState() {
@@ -577,6 +699,7 @@
   function updateCoordinatesFromEvent(e) {
     const position = e.detail.position;
     updateCoordinates(position);
+    propertyRevision.value++;
   }
 
   function updateCoordinatesFromMouse(e) {
@@ -610,22 +733,66 @@
 
   function updateFriction(e) {
     selectedObject.value.setFriction(e.target.value);
+    frictionPreview.value = null;
+    propertyRevision.value++;
     app.levelHistory.save('Updated object properties');
+  }
+
+  const propertyRevision = ref(0); // Bumped after property edits, which bypass selectedObject's reactivity
+  const frictionPreview = ref(null); // Friction slider value while dragging, before it's applied
+  const controlFrictionPreview = ref(null); // Platformer Friction slider value while dragging, before it's applied
+
+  // Blocks a property edit applies to (a multiselect group's children instead of its selection box)
+  function getPropertyTargets(property) {
+    propertyRevision.value;
+    return app.levelEditor.getPropertyTargets(toRaw(selectedObject.value)).filter(obj => isPropertyEnabled(obj.getClass(), property));
+  }
+
+  // Block whose value the panel shows for a property
+  function getPropertySource(property) {
+    return getPropertyTargets(property)[0];
+  }
+
+  function isGroupDeathBlock() {
+    const targets = getPropertyTargets('deathBlock');
+    return targets.length > 0 && targets.every(obj => obj.getDeathBlock());
+  }
+
+  // Saves a property edit, except during a group transform, which folds it into its own entry on confirm
+  function savePropertyEdit(description) {
+    propertyRevision.value++;
+    app.levelEditor.updateRender();
+    if (app.levelEditor.isMultiselectTransform() == false) app.levelHistory.save(description);
   }
 
   function updateColor(e) {
-    selectedObject.value.setColors(e.target.value);
-    app.levelHistory.save('Updated object properties');
+    getPropertyTargets('color').forEach(obj => obj.setColors(e.target.value));
+    savePropertyEdit('Updated object properties');
   }
 
   function updateOpacity(e) {
-    selectedObject.value.setOpacity(e.target.value);
-    app.levelHistory.save('Updated object opacity');
+    getPropertyTargets('opacity').forEach(obj => obj.setOpacity(e.target.value));
+    savePropertyEdit('Updated object opacity');
   }
 
   function toggleDeathBlock() {
-    selectedObject.value.setDeathBlock(!selectedObject.value.getDeathBlock());
-    app.levelHistory.save('Updated death block');
+    const isDeathBlock = !isGroupDeathBlock();
+    getPropertyTargets('deathBlock').forEach(obj => obj.setDeathBlock(isDeathBlock));
+    savePropertyEdit('Updated death block');
+  }
+
+  function isGroupIntangible() {
+    const targets = getPropertyTargets('intangible');
+    return targets.length > 0 && targets.every(obj => obj.getIntangible());
+  }
+
+  // Intangible button, popup row and K: toggles the selection (or a multiselect group) together
+  function toggleIntangible() {
+    const targets = getPropertyTargets('intangible');
+    if (targets.length === 0) return;
+    const isIntangible = !isGroupIntangible();
+    targets.forEach(obj => app.levelEditor.setObjectIntangible(obj, isIntangible));
+    savePropertyEdit('Updated intangibility');
   }
 
   // Level Properties popup: sets the level's persisted default new-block color and refreshes the live runtime cache
@@ -721,9 +888,105 @@
     app.levelHistory.save('Cleared 3D physics');
   }
 
-  // Reset block properties popup: opens the checkbox list for the selected reset block
-  function openResetPropertiesPopup() {
-    resetPropertiesPopupVisible.value = true;
+  // Level Properties popup: sets the level's gravity strength multiplier
+  function updateGravity(e) {
+    const value = parseFloat(e.target.value);
+    gravityValue.value = value;
+    app.level.setGravity(value);
+    app.levelHistory.save('Updated gravity', 'level-gravity'); // One undo step per slider drag
+  }
+
+  // Level Properties popup: clears gravity back to the default (1)
+  function clearGravity() {
+    gravityValue.value = 1;
+    app.level.setGravity(1);
+    app.levelHistory.save('Cleared gravity');
+  }
+
+  // Whether the selection is a multiselection, which edits through the gizmo instead
+  function isGroupSelection() {
+    return toRaw(selectedObject.value)?.isMultiselection === true;
+  }
+
+  // Block Properties popup: opens the property list for the selected block
+  function openBlockPropertiesPopup() {
+    blockPropertiesPopupVisible.value = true;
+  }
+
+  // Block Properties popup: the selected block's position, rotation (degrees) or scale on one axis
+  function getTransformValue(property, axis) {
+    propertyRevision.value;
+    var value = toRaw(selectedObject.value)[property][axis];
+    if (property === 'rotation') value = value * 180 / Math.PI;
+    return Math.round(value * 10000) / 10000;
+  }
+
+  // Block Properties popup: applies a typed axis value, an invalid number puts the current value back
+  function updateTransform(property, axis, e) {
+    var value = parseFloat(e.target.value);
+    if (!Number.isFinite(value) || (property === 'scale' && value <= 0)) {
+      e.target.value = getTransformValue(property, axis);
+      return;
+    }
+    if (property === 'rotation') value = value * Math.PI / 180;
+    app.levelEditor.setObjectTransform(toRaw(selectedObject.value), property, axis, value);
+  }
+
+  // Block Properties popup: applies the selected Gravity block's gravity strength
+  function updateGravityStrength(e) {
+    toRaw(selectedObject.value).setGravityStrength(e.target.value);
+    savePropertyEdit('Updated gravity strength');
+  }
+
+  // Left bar slider: the selected Control block's Platformer Friction, rounded for display
+  function getControlFrictionValue() {
+    propertyRevision.value;
+    var value = controlFrictionPreview.value != null ? controlFrictionPreview.value : toRaw(selectedObject.value).getControlFriction();
+    return Math.round(value * 100) / 100;
+  }
+
+  // Applies the selected Control block's Platformer Friction (left bar slider and Block Properties popup)
+  function updateControlFriction(e) {
+    toRaw(selectedObject.value).setControlFriction(e.target.value);
+    controlFrictionPreview.value = null;
+    savePropertyEdit('Updated platformer friction');
+  }
+
+  // Block Properties popup: applies the selected Direction block's Speed Cap
+  function updateSpeedCap(e) {
+    toRaw(selectedObject.value).setSpeedCap(e.target.value);
+    savePropertyEdit('Updated speed cap');
+  }
+
+  // Block Properties popup: applies the selected Direction block's Force Multiplier
+  function updateForceMultiplier(e) {
+    toRaw(selectedObject.value).setForceMultiplier(e.target.value);
+    savePropertyEdit('Updated force multiplier');
+  }
+
+  // Block Properties popup: the selected block's friction, rounded for display
+  function getFrictionValue() {
+    propertyRevision.value;
+    var value = frictionPreview.value != null ? frictionPreview.value : toRaw(selectedObject.value).getFriction();
+    return Math.round(value * 100) / 100;
+  }
+
+  // Block Properties popup: the selected block's exact value from a getter like 'getFriction', for its textbox
+  function getExactValue(getter) {
+    propertyRevision.value;
+    return toRaw(selectedObject.value)[getter]();
+  }
+
+  // Block Properties popup textboxes: any real number goes to `apply`, an invalid one puts the current value back
+  function applyTypedNumber(e, getter, apply) {
+    var text = e.target.value.trim();
+    var value = Number(text);
+    if (text === '' || !Number.isFinite(value)) {
+      e.target.value = getExactValue(getter);
+      return;
+    }
+    e.target.value = value; // Normalised, since the setters parse with parseFloat
+    apply(e);
   }
 
   // Reset block properties popup: toggles a single reset flag for the selected reset block
@@ -769,6 +1032,30 @@
           { label: 'X', type: 'text', class: 'half-width', value: Math.round(app.camera.position.x), callback: (e) => app.levelEditor.setCameraX(e.target.value) },
           { label: 'Y', type: 'text', class: 'half-width', value: Math.round(app.camera.position.y), callback: (e) => app.levelEditor.setCameraY(e.target.value) },
           { value: 'Close', type: 'button' }
+        ]
+      }
+    }));
+  }
+
+  // "Set Editor Snap" palette popup: OK applies the typed snap (0 is free placement), Cancel keeps the current one
+  function openSetSnapPopup() {
+    var snap = app.storage.readSettings().levelEditor.snap;
+    window.dispatchEvent(new CustomEvent('openPopup', {
+      detail: {
+        class: 'editor',
+        text: 'Set Editor Snap',
+        inputs: [
+          { label: 'Snap', type: 'text', class: 'half-width', value: snap, callback: (e) => snap = e.target.value },
+          { value: 'Cancel', type: 'button', cancel: true },
+          { value: 'OK', type: 'button', callback: () => {
+            var value = parseFloat(snap);
+            if (Number.isFinite(value) && value >= 0) {
+              var settings = app.storage.getSettings();
+              settings.levelEditor.snap = value;
+              app.updateSettings(settings);
+            }
+            window.dispatchEvent(new CustomEvent('closePopup'));
+          }}
         ]
       }
     }));
@@ -828,6 +1115,8 @@
     if (keybinds.matchesCode(e, 'editorShiftModifier')) app.levelEditor.controlsPutty.lockRotation = true;
     if (isSettingsOpen.value == true) return;
     if (commandPaletteVisible.value == true) return; // The palette handles its own keys
+    if (savedGroupsVisible.value == true) return;
+    if (layersVisible.value == true) return;
 
     // Ignore keyboard shortcuts when typing in an input field
     const targetTagName = e?.target?.tagName;
@@ -844,13 +1133,15 @@
       }
       else {
         var action = null;
+        var isFlipCancelled = false;
 
         // A pending flip takes the next key: a flip key picks the plane, any other key lapses it and is handled normally
         if (app.levelEditor.chordPending !== null) {
           action = keybinds.findMatch(e, EDITOR_CHORD_ACTIONS);
           app.levelEditor.clearFlipChord();
+          isFlipCancelled = action == null && keybinds.findMatch(e, EDITOR_KEYDOWN_ACTIONS) === 'editorCancel'; // Cancel only lapses the flip
         }
-        if (action == null) action = keybinds.findMatch(e, EDITOR_KEYDOWN_ACTIONS);
+        if (action == null && isFlipCancelled == false) action = keybinds.findMatch(e, EDITOR_KEYDOWN_ACTIONS);
 
         if (action != null && (e.repeat !== true || NO_REPEAT_ACTIONS.includes(action) == false)) {
           e.preventDefault(); // Ex: Ctrl+S saving the page, or the palette key being typed into its search
@@ -867,6 +1158,16 @@
     app.levelEditor.keys[e.code] = false;
     if (keybinds.matchesCode(e, 'editorShiftModifier')) app.levelEditor.controlsPutty.lockRotation = false;
     if (keybinds.matchesCode(e, 'editorDragMove')) app.levelEditor.disableDragMove();
+
+    // Ends a snap 0 arrow key glide
+    if (keybinds.matchesCode(e, 'editorNudgeLeft')) app.levelEditor.releaseNudge(-1, 0);
+    if (keybinds.matchesCode(e, 'editorNudgeRight')) app.levelEditor.releaseNudge(1, 0);
+    if (keybinds.matchesCode(e, 'editorNudgeUp')) app.levelEditor.releaseNudge(0, 1);
+    if (keybinds.matchesCode(e, 'editorNudgeDown')) app.levelEditor.releaseNudge(0, -1);
+
+    // Ends held camera keys; letting go of a modifier stops them all, since the arrow alone means something else
+    CAMERA_KEY_RELEASES.forEach(([id, kind, x, y]) => { if (keybinds.matchesCode(e, id)) app.levelEditor.releaseCameraKey(kind, x, y); });
+    if (/^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code)) app.levelEditor.stopCameraKeys();
 
     // Releasing the picker key commits the block-type picker's currently hovered tile.
     if (keybinds.matchesCode(e, 'editorBlockTypePicker') && app.levelEditor.exclusiveAction?.name === 'select-block-type') {
@@ -885,6 +1186,9 @@
     addEventListeners();
     lastAutosaveTime = Date.now();
     autosaveInterval = setInterval(checkAutosave, 10000);
+    onArrowMode3dChanged({ detail: { is3d: app.levelEditor.arrowMode3d } }); // Tab's state outlives the page
+    onSnapModeChanged({ detail: { mode: app.levelEditor.snapMode } }); // "," outlives the page too, so the row must announce it on mount
+    if (app.levelEditor.forceBuildEnabled) onForceBuildEnabled(); // Same for "N"'s state
 
     // Dispatch ready event to listeners
     window.dispatchEvent(new CustomEvent('pageMounted', { detail: 'level-editor' }));
@@ -895,6 +1199,7 @@
     app.canvas.classList.add('hidden');
     removeEventListeners();
     clearInterval(autosaveInterval);
+    app.savedGroups.forgetEditing();
   });
 </script>
 
@@ -938,12 +1243,14 @@
         <a class="item" :class="{ selected: objectType == 'bounce' }" @click="selectObjectType({ detail: { type: 'bounce' }})" title="Bounce cube"><ThemedIcon src="./svg/bounce.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'checkpoint' }" @click="selectObjectType({ detail: { type: 'checkpoint' }})" title="Checkpoint cube"><ThemedIcon src="./svg/checkpoint.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'spike' }" @click="selectObjectType({ detail: { type: 'spike' }})" title="Spike cube"><ThemedIcon src="./svg/spike.svg" /></a>
-        <a class="item" :class="{ selected: objectType == 'resize' }" @click="selectObjectType({ detail: { type: 'resize' }})" title="Resize cube"><ThemedIcon src="./svg/grow.svg" /></a>
+        <a class="item" :class="{ selected: objectType == 'resize' }" @click="selectObjectType({ detail: { type: 'resize' }})" title="Resize cube"><ThemedIcon src="./svg/resize.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'direction' }" @click="selectObjectType({ detail: { type: 'direction' }})" title="Direction cube"><ThemedIcon src="./svg/direction.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'gravity' }" @click="selectObjectType({ detail: { type: 'gravity' }})" title="Gravity cube"><ThemedIcon src="./svg/gravity.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'grapple' }" @click="selectObjectType({ detail: { type: 'grapple' }})" title="Grapple cube"><ThemedIcon src="./svg/grapple.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'finish' }" @click="selectObjectType({ detail: { type: 'finish' }})" title="Finish cube"><ThemedIcon src="./svg/finish.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'reset' }" @click="selectObjectType({ detail: { type: 'reset' }})" title="Reset cube"><ThemedIcon src="./svg/reset.svg" /></a>
+        <a class="item" :class="{ selected: objectType == 'shrink' }" @click="selectObjectType({ detail: { type: 'shrink' }})" title="Shrink cube"><ThemedIcon src="./svg/shrink.svg" /></a>
+        <a class="item" :class="{ selected: objectType == 'grow' }" @click="selectObjectType({ detail: { type: 'grow' }})" title="Grow cube"><ThemedIcon src="./svg/grow.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'control' }" @click="selectObjectType({ detail: { type: 'control' }})" title="Control cube"><ThemedIcon src="./svg/control.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'power' }" @click="selectObjectType({ detail: { type: 'power' }})" title="Power cube"><ThemedIcon src="./svg/power.svg" /></a>
         <a class="item" :class="{ selected: objectType == 'teleport' }" @click="selectObjectType({ detail: { type: 'teleport' }})" title="Teleport cube"><ThemedIcon src="./svg/teleport.svg" /></a>
@@ -957,9 +1264,9 @@
             @click="toggleSelectedObjectStaticState"
             title="Pin"
           ><ThemedIcon src="./svg/pin.svg" /></a>
-          <div v-if="isPropertyEnabled(selectedObject.getClass(), 'color')" class="item">
+          <div v-if="getPropertySource('color')" class="item">
             <label title="Color">
-              <input name="color" type="color" :value="selectedObject.color" @change="updateColor($event)">
+              <input name="color" type="color" :value="getPropertySource('color').color" @change="updateColor($event)">
             </label>
           </div>
           <div
@@ -968,11 +1275,15 @@
             :class="{ disabled: selectedObject.isStatic() }"
           >
             <a action="friction" title="Friction"><ThemedIcon class="icon-medium" src="./svg/friction.svg" /></a>
-            <div class="slider"><input name="friction" type="range" min="0" max="1" step="0.25" :value="selectedObject.getFriction()" @change="updateFriction($event)"></div>
+            <div class="slider"><input name="friction" type="range" min="-1" max="2" step="0.1" :value="getFrictionValue()" @input="frictionPreview = parseFloat($event.target.value)" @change="updateFriction($event)"><span class="value">{{ getFrictionValue() }}</span></div>
           </div>
-          <div v-if="isPropertyEnabled(selectedObject.getClass(), 'opacity')" class="item item-medium">
+          <div v-if="isPropertyEnabled(selectedObject.getClass(), 'controlFriction')" class="item">
+            <a action="controlFriction" title="Platformer Friction"><ThemedIcon class="icon-medium" src="./svg/friction.svg" /></a>
+            <div class="slider"><input name="controlFriction" type="range" min="0" max="1" step="0.1" :value="getControlFrictionValue()" @input="controlFrictionPreview = parseFloat($event.target.value)" @change="updateControlFriction($event)"><span class="value">{{ getControlFrictionValue() }}</span></div>
+          </div>
+          <div v-if="getPropertySource('opacity')" class="item item-medium">
             <a action="opacity" title="Opacity"><ThemedIcon class="icon-medium" src="./svg/opacity.svg" /></a>
-            <div class="slider"><input name="opacity" type="range" min="0" max="1" step="0.01" :value="selectedObject.getOpacity()" @change="updateOpacity($event)"></div>
+            <div class="slider"><input name="opacity" type="range" min="0" max="1" step="0.01" :value="getPropertySource('opacity').getOpacity()" @change="updateOpacity($event)"></div>
           </div>
           <a
             v-if="isPropertyEnabled(selectedObject.getClass(), 'text')"
@@ -983,13 +1294,20 @@
           ><ThemedIcon src="./svg/type.svg" /></a>
           <a v-if="selectedObject.getClass() === 'checkpoint'" class="item" @click="setTempSpawnFromCheckpoint" title="Set as start position (temporary, for playtesting only)"><ThemedIcon src="./svg/play.svg" /></a>
           <a
-            v-if="isPropertyEnabled(selectedObject.getClass(), 'deathBlock')"
+            v-if="getPropertySource('deathBlock')"
             class="item item-medium"
-            :class="{ selected: selectedObject.getDeathBlock() }"
+            :class="{ selected: isGroupDeathBlock() }"
             @click="toggleDeathBlock"
             title="Death Block (instant kill on touch)"
           ><ThemedIcon class="icon-medium" src="./svg/skull.svg" /></a>
-          <a v-if="selectedObject.getClass() === 'reset'" class="item" @click="openResetPropertiesPopup" title="Configure what this reset block resets"><ThemedIcon src="./svg/gear.svg" /></a>
+          <a
+            v-if="getPropertySource('intangible')"
+            class="item"
+            :class="{ selected: isGroupIntangible() }"
+            @click="toggleIntangible"
+            title="Intangible (K)"
+          ><ThemedIcon src="./svg/intangible.svg" /></a>
+          <a v-if="!isGroupSelection()" class="item" @click="openBlockPropertiesPopup" title="Block Properties"><ThemedIcon src="./svg/gear.svg" /></a>
         </div>
         <div class="properties-separator"></div>
         <div class="operations-section">
@@ -1019,6 +1337,8 @@
       </div>
     </FancyPopup>
     <PopupCommandPalette v-model="commandPaletteVisible" :commands="PALETTE_COMMANDS" />
+    <PopupSavedGroups v-model="savedGroupsVisible" />
+    <PopupLayers v-model="layersVisible" />
     <FancyPopup v-model="levelPropertiesPopupVisible" title="Level Properties" class="level-properties-popup">
       <div class="level-properties">
         <div class="property-row">
@@ -1064,9 +1384,64 @@
           </select>
           <a class="delete" @click="clearPhysics3d" title="Reset to default"><ThemedIcon src="./svg/trash.svg" /></a>
         </div>
+        <div class="property-row">
+          <span class="label">Gravity</span>
+          <input type="range" min="-1" max="5" step="0.1" :value="gravityValue" @input="updateGravity($event)">
+          <span class="value">{{ gravityValue }}</span>
+          <a class="delete" @click="clearGravity" title="Reset to default"><ThemedIcon src="./svg/trash.svg" /></a>
+        </div>
       </div>
     </FancyPopup>
-    <FancyPopup v-model="resetPropertiesPopupVisible" title="Reset Block Properties" class="reset-properties-popup" v-if="selectedObject">
+    <FancyPopup v-model="blockPropertiesPopupVisible" title="Block Properties" class="block-properties-popup" v-if="selectedObject">
+      <div class="level-properties">
+        <div class="property-row" v-for="property in ['position', 'rotation', 'scale']" :key="property">
+          <span class="label">{{ property === 'rotation' ? 'Rotation (degrees)' : property.charAt(0).toUpperCase() + property.slice(1) }}</span>
+          <div class="xyz">
+            <input v-for="axis in ['x', 'y', 'z']" :key="axis" type="text" :title="axis.toUpperCase()" :value="getTransformValue(property, axis)" v-on:keyup.enter="$event.target.blur()" @change="updateTransform(property, axis, $event)">
+          </div>
+        </div>
+        <div class="property-row" v-if="getPropertySource('color')">
+          <span class="label">Color</span>
+          <input type="color" :value="getPropertySource('color').color" @change="updateColor($event)">
+        </div>
+        <div class="property-row" v-if="isPropertyEnabled(selectedObject.getClass(), 'static')">
+          <span class="label">Static</span>
+          <input type="checkbox" :checked="selectedObject.isStatic()" @change="toggleSelectedObjectStaticState">
+        </div>
+        <div class="property-row" v-if="isPropertyEnabled(selectedObject.getClass(), 'friction')">
+          <span class="label">Friction</span>
+          <input type="text" :value="getExactValue('getFriction')" :disabled="selectedObject.isStatic()" v-on:keyup.enter="$event.target.blur()" @change="applyTypedNumber($event, 'getFriction', updateFriction)">
+        </div>
+        <div class="property-row" v-if="selectedObject.getClass() === 'control'">
+          <span class="label">Platformer Friction</span>
+          <input type="text" :value="getExactValue('getControlFriction')" v-on:keyup.enter="$event.target.blur()" @change="applyTypedNumber($event, 'getControlFriction', updateControlFriction)">
+        </div>
+        <div class="property-row" v-if="selectedObject.getClass() === 'direction'">
+          <span class="label">Speed Cap</span>
+          <input type="text" :value="getExactValue('getSpeedCap')" v-on:keyup.enter="$event.target.blur()" @change="applyTypedNumber($event, 'getSpeedCap', updateSpeedCap)">
+        </div>
+        <div class="property-row" v-if="selectedObject.getClass() === 'direction'">
+          <span class="label">Force Multiplier</span>
+          <input type="text" :value="getExactValue('getForceMultiplier')" v-on:keyup.enter="$event.target.blur()" @change="applyTypedNumber($event, 'getForceMultiplier', updateForceMultiplier)">
+        </div>
+        <div class="property-row" v-if="selectedObject.getClass() === 'gravity'">
+          <span class="label">Gravity Strength</span>
+          <input type="text" :value="getExactValue('getGravityStrength')" v-on:keyup.enter="$event.target.blur()" @change="applyTypedNumber($event, 'getGravityStrength', updateGravityStrength)">
+        </div>
+        <div class="property-row" v-if="getPropertySource('deathBlock')">
+          <span class="label">Death Block</span>
+          <input type="checkbox" :checked="isGroupDeathBlock()" @change="toggleDeathBlock">
+        </div>
+        <div class="property-row" v-if="getPropertySource('intangible')">
+          <span class="label">Intangible</span>
+          <input type="checkbox" :checked="isGroupIntangible()" @change="toggleIntangible">
+        </div>
+        <div class="property-row" v-if="isPropertyEnabled(selectedObject.getClass(), 'text')">
+          <span class="label">Text</span>
+          <input type="text" :value="selectedObject.getText()" :disabled="selectedObject.textEnabled === false" v-on:keyup.enter="$event.target.blur()" @change="updateText($event)">
+        </div>
+      </div>
+      <div class="title" v-if="selectedObject.getClass() === 'reset'">Reset Block Properties</div>
       <div class="level-properties reset-properties" v-if="selectedObject.getClass() === 'reset'">
         <div class="property-row">
           <span class="label">Size</span>

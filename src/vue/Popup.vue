@@ -102,6 +102,13 @@
     if (lastInput) runCallback(lastInput.callback, e);
   }
 
+  // Escape, the background and the X run the input flagged `cancel`, else the last one
+  function runCancelCallback(e) {
+    var cancelInput = inputs.value.find(input => input.cancel === true);
+    if (cancelInput) runCallback(cancelInput.callback, e);
+    else runLastInputCallback(e);
+  }
+
   function keydown(e) {
     if (isOpen.value == true) {
       // OS key-repeat (e.repeat) is intentionally allowed through, so holding a key keeps closing
@@ -115,7 +122,8 @@
         // Close popup
         e.preventDefault();
         e.stopImmediatePropagation();
-        runLastInputCallback(e);
+        if (e.code === 'Escape') runCancelCallback(e);
+        else runLastInputCallback(e);
         return;
       }
 
@@ -145,7 +153,7 @@
 <template>
   <Transition name="fade-bubble-popup">
     <div class="popup" :class="popupClass" v-if="isOpen == true">
-      <div class="background" @click="runLastInputCallback"></div>
+      <div class="background" @click="runCancelCallback"></div>
       <div class="container">
         <div class="content">
           <div class="background-svg" v-html="backgroundSvg"></div>
@@ -174,7 +182,7 @@
               </template>
             </template>
           </div>
-          <a class="close" @click="runLastInputCallback" :title="i18n.t('popup.button.close')">
+          <a class="close" @click="runCancelCallback" :title="i18n.t('popup.button.close')">
             <span class="material-symbols-rounded">close</span>
           </a>
         </div>

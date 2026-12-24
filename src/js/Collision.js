@@ -101,7 +101,8 @@ class Collision {
                 }
               }
               else if (objectA.body.class == 'direction') {
-                var force = objectB.calculateForceDirection(objectA.body, objectB.body);
+                var force = objectB.calculateForceDirection(objectA.body, objectB.body, objectA.getForceMultiplier());
+                force.speedCap = objectA.getSpeedCap(); // Travels with the force, so resetting the force resets it too
                 objectB.setForceDirection(force, false);
 
                 // Play teleport sound (only for player)
@@ -111,7 +112,7 @@ class Collision {
               }
               else if (objectA.body.class == 'gravity') {
                 if (objectB.body.class ==  'player') {
-                  app.updateGravity(objectA.body.angle);
+                  app.updateGravity(objectA.body.angle, objectA.getGravityStrength());
                   app.assets.audio.play('teleport');
                 }
               }
@@ -134,6 +135,7 @@ class Collision {
               else if (objectA.body.class == 'control') {
                 if (objectB.body.class ==  'player') {
                   app.player.setMode('control', false);
+                  app.player.controlFriction = objectA.getControlFriction();
                   app.player.syncControlsFromHeld();
                   app.assets.audio.play('teleport');
                 }
@@ -154,6 +156,8 @@ class Collision {
                   z: isLayered ? (destination.z ?? objectB.position.z) : 0
                 }, false);
                 objectB.updateMatrixWorld();
+                objectB.updateHelper(); // Statics aren't updated per frame, so their hitbox helper would stay behind
+                app.renderGrid.refreshObject(objectB); // Statics are culled by their registered bounds, so re-bucket the moved one
 
                 // Only play sound for player
                 if (objectB.body.class ==  'player') {

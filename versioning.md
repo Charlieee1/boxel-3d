@@ -32,3 +32,15 @@ Format: plain semver (`X.Y.Z`), currently unrelated in scale/meaning to the disp
 | `android/app/build.gradle` (`versionName`/`versionCode`) | Android build version - shown in Play Store/app info |
 
 These are meant to move together when doing a build/release, but there's no automated sync - bumping one doesn't bump the others. **`android/app/build.gradle` must always be bumped together with the rest of the versions** - set `versionName` to the same `X.Y.Z` as `package.json` and increment `versionCode` by 1. As of 2026-12-01, `package.json`, `files/json/firefox/manifest.json` and `src-tauri/Cargo.toml` are at `1.3.0` (display version `2.9.4-m1.3.0`); `src-tauri/tauri.conf.json` and Android (`versionCode 36`) are still at `1.2.4`.
+
+### Compressed level files (`.bxl`)
+
+"Export (compressed)" in the level manager writes a level as a binary `.bxl` file (`src/js/LevelBinary.js`). **Its first 4 bytes are the Android `versionCode` as a little-endian unsigned 32-bit integer**, and nothing else - there is no magic string.
+
+| Location | Role |
+|---|---|
+| `BINARY_VERSION_CODE` in `src/js/LevelBinary.js` | The value stamped into the header, and the newest file this build will read. **Must be kept equal to `android/app/build.gradle`'s `versionCode`** - nothing syncs them automatically. As of 2026-12-22 both are `37` |
+
+Why the Android `versionCode`: it is the one version number in the repo that is a plain, always-increasing integer, so it fits a 4-byte field and makes "which build wrote this file" a simple comparison. Reading a file whose header is higher than `BINARY_VERSION_CODE` is refused with "this level file was made by a newer version of the game"; a lower one is read normally, so **bumping the Android `versionCode` must never change the meaning of existing bytes** - the block-class ids and the field order in `LevelBinary.js` are append-only.
+
+File detection on import does not look at the header value: bytes 3 and 4 being zero (a small version code) is what tells a `.bxl` file apart from JSON text, so a future, much larger `versionCode` still loads.

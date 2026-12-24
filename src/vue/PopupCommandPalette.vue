@@ -117,6 +117,7 @@
         :key="command.label"
         class="list-item"
         :class="{ highlighted: i === highlightedIndex }"
+        :title="command.description"
         @mouseenter="highlightedIndex = i"
         @mousedown.prevent
         @click="run(command)"

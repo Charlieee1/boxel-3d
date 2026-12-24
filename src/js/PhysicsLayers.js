@@ -58,6 +58,7 @@ class PhysicsLayers {
 
   // Whether an object's body belongs in the world: moving ones always, static ones only where something moving can reach
   isInWorld(object) {
+    if (object.isIntangible === true && object.body.isStatic === true) return false; // Static intangible blocks get no physical hitbox
     if (!this.isLayered()) return object.position.z == 0;
     if (!app.level.isStaticChild(object)) return true;
     return this.isReached(this.getRange(object, object.positionOrigin.z, object.scaleOrigin.z));

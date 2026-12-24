@@ -1,9 +1,31 @@
-import { Group, Matrix4 } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Line, LineBasicMaterial, Matrix4 } from 'three';
 import { Common, Composite, Constraint, World } from 'matter-js';
 import { EntityFactory } from './entities/EntityFactory.js';
 import { themes } from '../js/Data.js';
 import { convertLevel } from './LevelCompatibility.js';
 import { sanitizeLevelHtml } from './SafeHtml.js';
+import { Multiselection } from './Multiselection.js';
+import { getDefaultLayers, layersFromJSON, layersToJSON } from './EditorLayers.js';
+
+// Level file children with groups replaced by their blocks in order, `tree` (if given) gets the groups as nested arrays of block indices
+function flattenLevelChildren(children, tree = null) {
+  var blocks = [];
+  var visit = (list, members) => list.forEach(child => {
+    if (child.class === 'group') {
+      var group = [];
+      visit(child.children || [], group);
+      if (group.length > 0) members.push(group);
+    }
+    else {
+      members.push(blocks.length);
+      blocks.push(child);
+    }
+  });
+  var top = [];
+  visit(children, top);
+  if (tree != null) top.forEach(member => { if (Array.isArray(member)) tree.push(member); });
+  return blocks;
+}
 
 // Passes every number a reset can rewrite on a body and its parts to visit(), in a fixed order
 function visitBodyState(body, visit) {
@@ -28,6 +50,9 @@ function getBodyState(body) {
 }
 
 const _matrix = new Matrix4();
+
+// Player route: points the line holds before it is halved, about 9 minutes of ticks
+const PLAYER_ROUTE_CAPACITY = 32768;
 
 // Moves a child out of or into a Three parent without its array splices, events included
 function detachChild(parent, child) {
@@ -104,9 +129,22 @@ class Level extends Group {
     this.levelUIText = '';
     this.author = ''; // Overrides the level pack's author when set
     this.physics3d = '2d'; // "3D Physics" mode, see PhysicsLayers
+    this.gravity = 1; // Gravity strength multiplier, see setGravity
     this.isLevel = true;
     this.helpers = new Group(); // Hitbox helpers of z=0 blocks, added to the scene next to the level
     this.helpers.visible = false;
+    this.teleportLines = new Group(); // Teleport block visualizer lines, added to the scene next to the level
+    this.teleportLines.visible = false;
+    this.teleportLinesOverride = null; // Editor "ttv" visibility override, null follows the setting
+    this.playerRoute = new Group(); // Player route visualizer line, added to the scene next to the level
+    this.playerRoute.visible = false;
+    this.playerRouteEnabled = false; // Editor "tpr" toggle, the only thing the route's visibility follows
+    this.playerRouteLine = null; // Built on the first tick it's needed, freed when the route goes off
+    this.playerRoutePoints = 0; // Points recorded into the line's geometry
+    this.playerRouteStale = false; // A reset happened, the drawn route belongs to the attempt before it
+    this.playerRouteCheckpoints = new Map(); // Checkpoint position -> point count when it was first touched, the route is cut back to it on a respawn
+    this.playerRouteStride = 1; // Ticks per recorded point, doubled each time a full route is halved
+    this.playerRouteTick = 0;
     this.dynamicObjects = []; // Children that can move (or have no body), always reset and updated
     this.dynamicObjectsDirty = true;
     this.modifiedObjects = new Set(); // Static objects changed during play, the only statics a minimal reset touches
@@ -114,6 +152,8 @@ class Level extends Group {
     this.resetMode = null; // Deterministic setting of the last reset
     this.needsFullReset = true; // Next reset touches every child (level loaded or edited)
     this.staticVersion = 0; // Bumped whenever static objects are added, removed, moved or edited
+    this.groups = []; // Outermost stored groups (Ctrl+G), editor-only: gameplay loads their blocks flat
+    this.editorLayers = getDefaultLayers(); // Editor-only z range layers (Manage Layers), see EditorLayers.js; not "layers", which Object3D uses for camera masks
     this.addEventListener('childadded', e => this.onChildAdded(e.child));
     this.addEventListener('childremoved', e => this.onChildRemoved(e.child));
   }
@@ -130,6 +170,7 @@ class Level extends Group {
   }
 
   onChildRemoved(child) {
+    if (child.parentGroup != null) this.removeFromGroup(child);
     this.modifiedObjects.delete(child);
     this.driftingObjects.delete(child);
     if (this.isStaticChild(child)) this.invalidateStatics();
@@ -159,6 +200,16 @@ class Level extends Group {
     return this.dynamicObjects;
   }
 
+  // Puts every moving block's drawn matrix and hitbox helper back in step with its transform
+  // (scene.matrixWorldAutoUpdate is off, and outside the play loop nothing else refreshes them)
+  syncRenderMatrices() {
+    var children = this.getDynamicObjects();
+    for (var i = 0; i < children.length; i++) {
+      children[i].updateMatrixWorld();
+      children[i].updateHelper();
+    }
+  }
+
   addObject(object) {
     // Prevent multiple player objects from being added to the level
     if (object.getClass() == 'player' && object !== app.player) return
@@ -176,6 +227,7 @@ class Level extends Group {
     object.helper.visible = hitboxes; // New blocks follow debug mode
     this.helpers.visible = hitboxes;
     object.updateHelper();
+    if (this.teleportLines.visible && object.createLine) this.teleportLines.add(object.createLine()); // New teleport blocks follow the visualizer
   }
 
   removeObject(object, override = false, deselect = true) {
@@ -184,6 +236,7 @@ class Level extends Group {
       if (object != undefined) {
         World.remove(app.engine.world, object.body);
         if (object.helper) object.helper.removeFromParent();
+        if (object.removeLine) object.removeLine();
         this.remove(object);
         if (object !== app.player) this.disposeObject(object);
         if (deselect == true) this.deselectLevel();
@@ -221,6 +274,8 @@ class Level extends Group {
     this.levelUIText = '';
     this.author = '';
     this.physics3d = '2d';
+    this.setGravity(1);
+    this.editorLayers = getDefaultLayers();
     if (app.levelUIText) app.levelUIText.innerHTML = '';
     app.player.removeRope();
     // Clear the session-only "Set as start position" playtest override - never persisted, cleared on exit/level-switch.
@@ -232,6 +287,7 @@ class Level extends Group {
 
   // Same as removeObject() on every child, in one pass (removing one at a time shifts whole arrays each time, quadratic on big levels)
   removeAllObjects() {
+    this.clearGroups(); // At once, instead of each removal pruning them
     var children = this.children.slice();
     var bodies = new Set();
     children.forEach(child => { if (child.body) bodies.add(child.body); });
@@ -247,6 +303,10 @@ class Level extends Group {
     var helpers = this.helpers.children.slice();
     this.helpers.children.length = 0;
     helpers.forEach(helper => detach(this.helpers, helper));
+    this.teleportLinesOverride = null; // A new level starts from the setting again
+    this.buildTeleportLines(false); // The next load syncs them back on
+    this.playerRouteEnabled = false; // A new level starts with the route off, like the editor's other own toggles
+    this.syncPlayerRoute();
     this.children.length = 0;
     children.forEach(child => {
       detach(this, child);
@@ -356,8 +416,14 @@ class Level extends Group {
   }
 
   refreshObject(object) {
+    var group = object.parentGroup;
+    object.parentGroup = null; // Its replacement takes its place in the group, so removing it mustn't prune the group
     this.removeObject(object); // Clear old object from world/engine
     var newObject = this.duplicateObject(object);
+    if (group != null) {
+      group.replaceMember(object, newObject);
+      this.orderGroupedBlocks();
+    }
     return newObject;
   }
 
@@ -379,6 +445,180 @@ class Level extends Group {
     this.setObjectProperties(newObject, objectData);
     this.addObject(newObject);
     return newObject;
+  }
+
+  // ----- Stored groups: blocks and nested groups kept together in the editor and the level file -----
+
+  // The outermost group holding an object, or null
+  getOuterGroup(object) {
+    var group = object.parentGroup || null;
+    while (group != null && group.parentGroup != null) group = group.parentGroup;
+    return group;
+  }
+
+  // Each object, or the outermost group holding it, once each in first-seen order
+  getOuterMembers(objects) {
+    var members = new Set();
+    objects.forEach(object => members.add(this.getOuterGroup(object) || object));
+    return Array.from(members);
+  }
+
+  // Makes a stored group of blocks and outermost groups, a block in another group leaves it
+  createGroup(members) {
+    var group = new Multiselection(true);
+    members.forEach(member => {
+      this.removeFromGroup(member);
+      group.addMember(member);
+    });
+    this.groups.push(group);
+    this.orderGroupedBlocks();
+    return group;
+  }
+
+  // Splits a group one level: its members join the group around it, or become outermost
+  ungroup(group) {
+    var parent = group.parentGroup;
+    group.members.slice().forEach(member => {
+      group.removeMember(member);
+      if (parent != null) parent.addMember(member);
+      else if (member.isStoredGroup) this.groups.push(member);
+    });
+    this.removeFromGroup(group);
+  }
+
+  // Takes a block or group out of the group holding it, groups left empty go too and groups left with one member collapse into it
+  removeFromGroup(member) {
+    var parent = member.parentGroup;
+    if (parent == null) {
+      var index = this.groups.indexOf(member);
+      if (index >= 0) this.groups.splice(index, 1);
+      return;
+    }
+    parent.removeMember(member);
+    if (parent.members.length === 0) this.removeFromGroup(parent);
+    else if (parent.members.length === 1) this.collapseGroup(parent);
+  }
+
+  // A group of one member dissolves, the member takes its place
+  collapseGroup(group) {
+    var member = group.members[0];
+    var outer = group.parentGroup;
+    group.removeMember(member);
+    if (outer != null) outer.replaceMember(group, member);
+    else {
+      var index = this.groups.indexOf(group);
+      if (index >= 0 && member.isStoredGroup) this.groups[index] = member;
+      else if (index >= 0) this.groups.splice(index, 1);
+    }
+  }
+
+  clearGroups() {
+    var clear = group => group.members.forEach(member => {
+      member.parentGroup = null;
+      if (member.isStoredGroup) clear(member);
+    });
+    this.groups.forEach(clear);
+    this.groups = [];
+  }
+
+  // Copies a selection's grouping onto copies of its blocks (`copies`: block -> copy), new groups are stored
+  copyGroups(selection, copies) {
+    var copyMember = member => {
+      if (member.isStoredGroup !== true) return copies.get(member);
+      var group = new Multiselection(true);
+      member.members.forEach(child => {
+        var copy = copyMember(child);
+        if (copy != null) group.addMember(copy);
+      });
+      return group;
+    };
+    var copy = selection.isStoredGroup ? copyMember(selection) : new Multiselection();
+    if (selection.isStoredGroup !== true) selection.members.forEach(member => {
+      var memberCopy = copyMember(member);
+      if (memberCopy != null) copy.addMember(memberCopy);
+    });
+    (copy.isStoredGroup ? [copy] : copy.members.filter(member => member.isStoredGroup)).forEach(group => this.groups.push(group));
+    this.orderGroupedBlocks();
+    return copy;
+  }
+
+  // Level-ordered objects nested by group: an object, or { group, items } for each group directly inside `parent`, placed at its first object
+  nestObjects(objects, parent = null) {
+    var items = [];
+    var nested = new Map();
+    objects.forEach(object => {
+      var member = object;
+      while (member.parentGroup != parent) member = member.parentGroup;
+      if (member === object) {
+        items.push(object);
+        return;
+      }
+      if (nested.has(member) == false) {
+        var item = { group: member, objects: [], items: null };
+        nested.set(member, item);
+        items.push(item);
+      }
+      nested.get(member).objects.push(object);
+    });
+    nested.forEach(item => item.items = this.nestObjects(item.objects, item.group));
+    return items;
+  }
+
+  // Puts blocks in the order the level file lists them (each group's blocks together), so the editor plays the same order as the file
+  orderGroupedBlocks() {
+    if (this.groups.length === 0) return;
+    var isBlock = child => child.type == "Mesh" && child.isParticle == null;
+    var blocks = this.children.filter(isBlock);
+    var flatten = items => items.flatMap(item => Array.isArray(item.items) ? flatten(item.items) : [item]);
+    var ordered = flatten(this.nestObjects(blocks));
+    if (ordered.every((block, i) => block === blocks[i])) return;
+    var k = 0;
+    this.children = this.children.map(child => isBlock(child) ? ordered[k++] : child);
+    this.setPhysicsObjects(this.children); // Bodies follow the new order
+    this.invalidateStatics();
+  }
+
+  // Groups as nested arrays of indices into the level's objects as LevelHistory lists them
+  getGroupTree() {
+    if (this.groups.length === 0) return [];
+    var indices = new Map();
+    this.children.filter(object => object.type == "Mesh").forEach((object, i) => indices.set(object, i));
+    var toTree = group => group.members.map(member => member.isStoredGroup ? toTree(member) : indices.get(member)).filter(member => member != null);
+    return this.groups.map(toTree);
+  }
+
+  // Rebuilds groups from getGroupTree() or flattenLevelChildren() indices into `objects`
+  setGroupTree(tree, objects) {
+    this.clearGroups();
+    this.addGroupTree(tree, objects);
+  }
+
+  // Adds groups from indices into `objects` (ex: a pasted saved group's blocks), keeping the level's other groups
+  addGroupTree(tree, objects) {
+    var build = members => {
+      var group = new Multiselection(true);
+      members.forEach(member => {
+        var child = Array.isArray(member) ? build(member) : objects[member];
+        if (child == null || child === app.player) return;
+        group.addMember(child);
+      });
+      if (group.members.length !== 1) return group.members.length > 0 ? group : null;
+      var only = group.members[0]; // A group of one is just its member
+      group.removeMember(only);
+      return only;
+    };
+    (tree || []).map(build).forEach(group => { if (group?.isStoredGroup) this.groups.push(group); });
+    this.orderGroupedBlocks();
+  }
+
+  // Level file data of blocks and stored groups (nested), each list in level order like exportToJSON()
+  membersToJSON(members) {
+    var indices = new Map();
+    this.children.forEach((child, i) => indices.set(child, i));
+    var first = member => member.isStoredGroup ? member.getBlocks().reduce((min, block) => Math.min(min, indices.get(block)), Infinity) : indices.get(member);
+    var toJSON = list => list.map(member => [first(member), member]).sort((a, b) => a[0] - b[0])
+      .map(([, member]) => member.isStoredGroup ? { class: 'group', children: toJSON(member.members) } : member.toJSON());
+    return toJSON(members);
   }
 
   createNewLevel() {
@@ -420,19 +660,17 @@ class Level extends Group {
       disableManualCheckpointRespawn: this.disableManualCheckpointRespawn,
       levelUIText: this.levelUIText,
       author: this.author,
-      '3dphysics': this.physics3d
+      '3dphysics': this.physics3d,
+      gravity: this.gravity,
+      layers: layersToJSON(this.editorLayers)
     };
     levelJSON.children = [];
     if (includeObjects == false) return levelJSON; // Level history stores objects on its own
 
-    // Loop through group children
-    for (var i = 0; i < this.children.length; i++) {
-      var object = this.children[i];
-      if (object.type == "Mesh") {
-        var objectData = object.toJSON();
-        levelJSON.children.push(objectData);
-      }
-    }
+    // Blocks in level order, stored groups nested as { class: 'group', children }
+    var objects = this.children.filter(object => object.type == "Mesh" && object.isParticle == null); // Death particles aren't part of the level
+    var toJSON = items => items.map(item => Array.isArray(item.items) ? { class: 'group', children: toJSON(item.items) } : item.toJSON());
+    levelJSON.children = toJSON(this.nestObjects(objects));
 
     return levelJSON;
   }
@@ -442,11 +680,20 @@ class Level extends Group {
     return this.key;
   }
 
+  // Builds stored groups too, gameplay passes children already flattened (see App.playLevel)
   importFromJSON(levelData) {
     this.importProperties(levelData);
-    for (var i = 0; i < levelData.children.length; i++) {
-      this.addObject(this.createObjectFromJSON(levelData.children[i]));
+    var tree = [];
+    var children = flattenLevelChildren(levelData.children, tree);
+    var objects = [];
+    for (var i = 0; i < children.length; i++) {
+      var object = this.createObjectFromJSON(children[i]);
+      this.addObject(object);
+      objects.push(object);
     }
+    if (tree.length > 0) this.setGroupTree(tree, objects);
+    this.syncTeleportLines();
+    this.syncPlayerRoute();
   }
 
   importProperties(levelData) {
@@ -460,7 +707,15 @@ class Level extends Group {
     this.levelUIText = properties.levelUIText || '';
     this.author = properties.author || '';
     this.physics3d = properties['3dphysics'] || '2d';
+    this.setGravity(typeof properties.gravity === 'number' ? properties.gravity : 1); // 0 is a valid strength
+    this.editorLayers = layersFromJSON(properties.layers);
     if (app.levelUIText) app.levelUIText.innerHTML = sanitizeLevelHtml(this.levelUIText); // Intentional: allows formatting HTML tags
+  }
+
+  // Scales gravity's strength, direction (gravity blocks) stays in gravity.x/y so jumps and controls are unaffected
+  setGravity(value) {
+    this.gravity = value;
+    app.engine.world.gravity.scale = 0.001 * value; // Matter's default scale
   }
 
   // A level object built from its exported data, not yet added (the player is reused)
@@ -526,6 +781,8 @@ class Level extends Group {
       object.updateHelper();
     });
     if (objects.length > 0) this.helpers.visible = hitboxes;
+    this.syncTeleportLines();
+    this.syncPlayerRoute();
     this.deselectLevel();
   }
 
@@ -542,7 +799,7 @@ class Level extends Group {
       if (object.body == null) return;
       layers.updateObject(object);
       if (layers.isInWorld(object)) {
-        if (layers.isLayered() && object.body.collisionFilter.mask === 0) object.body.collisionFilter.mask = -1; // Made intangible by the editor's 2D rule
+        if (layers.isLayered() && object.body.collisionFilter.mask === 0 && object.isIntangible !== true) object.body.collisionFilter.mask = -1; // Made intangible by the editor's 2D rule
         bodies.push(object.body);
         helpers.push(object.helper);
       }
@@ -643,6 +900,7 @@ class Level extends Group {
 
     // Remove checkpoint, or respawn to checkpoint
     if (keepCheckpoint == false || app.player.checkpoint == null) {
+      this.playerRouteStale = true; // The last attempt's route stays drawn, the new attempt's first tick replaces it
       app.timer.reset();
       app.timer.start();
       app.player.removeCheckpoint();
@@ -652,6 +910,7 @@ class Level extends Group {
     }
     else {
       app.player.jumpReady = jumpReady;
+      this.truncatePlayerRouteToCheckpoint(); // The failed try out of this checkpoint is cut from the route
       app.player.respawn(true);
     }
 
@@ -667,18 +926,17 @@ class Level extends Group {
     // Check current state
     if (app.state == 'campaign') {
       var settings = app.storage.getSettings();
-      var progress = parseInt(settings.selectedLevel)
-      progress++; // Increase level progress
-      settings.selectedLevel = progress;
+      if (app.levelOrigin == 'level-picker') settings.selectedLevel = parseInt(settings.selectedLevel) + 1; // Only the campaign's own carousel tracks progress
       app.level.clearLevel(); // Clear the level's zoom (and lock) before settings re-apply the camera zoom
       app.updateSettings(settings);
-      window.dispatchEvent(new CustomEvent('setPage', { detail: 'level-picker' }));
+      window.dispatchEvent(new CustomEvent('setPage', { detail: app.levelOrigin })); // Back to the page this run was started from
     }
     else if (app.state == 'level-editor') {
       app.updateGravity();
       app.resetScene();
       app.levelEditor.controlsOrbit.enabled = true;
-      app.levelEditor.controlsOrbit.reset();
+      if (app.isGameplayCamera()) app.levelEditor.controlsOrbit.reset(); // A kept editor camera stays where the user left it, like pausing a run
+
       app.background.visible = false;
       app.levelEditor.setPlaytesting(false); // Finish screen's continue goes back to editing
     }
@@ -697,7 +955,12 @@ class Level extends Group {
     object.setColors(objectData.color || app.level.entityFactory.color);
     object.setOpacity(objectData.opacity != null ? objectData.opacity : 1, true);
     if (objectData.isDeathBlock != null && object.getClass() === 'cube') object.setDeathBlock(objectData.isDeathBlock, true);
-    if (objectData.resetConfig != null && object.getClass() === 'reset') object.setResetConfig(objectData.resetConfig, false);
+    if (objectData.isIntangible != null) object.setIntangible(objectData.isIntangible, true);
+    if (objectData.resetConfig != null && object.getClass() === 'reset') object.setResetConfig(objectData.resetConfig, true);
+    if (objectData.controlFriction != null && object.getClass() === 'control') object.setControlFriction(objectData.controlFriction, true);
+    if (objectData.speedCap != null && object.getClass() === 'direction') object.setSpeedCap(objectData.speedCap, true);
+    if (objectData.forceMultiplier != null && object.getClass() === 'direction') object.setForceMultiplier(objectData.forceMultiplier, true);
+    if (objectData.gravityStrength != null && object.getClass() === 'gravity') object.setGravityStrength(objectData.gravityStrength, true);
   }
 
   showTip(text) {
@@ -731,6 +994,150 @@ class Level extends Group {
     app.graphics.render();
   }
 
+  // Teleport block visualizer: (re)builds the destination lines, or frees them - nothing is drawn or kept in step while it's off
+  buildTeleportLines(visible) {
+    this.teleportLines.visible = visible === true;
+    this.teleportLines.children.slice().forEach(line => line.block.removeLine());
+    if (visible !== true) return;
+    this.children.forEach(child => {
+      if (child.getClass && child.getClass() == 'teleport') this.teleportLines.add(child.createLine());
+    });
+  }
+
+  // Whether the visualizer should be drawn right now: the setting, or the editor's own toggle while that overrides it
+  shouldShowTeleportLines() {
+    if (this.teleportLinesOverride != null) return this.teleportLinesOverride === true;
+    return app.storage.readSettings().invalidatingSettings.teleportLines === true;
+  }
+
+  // Puts the lines in step with the current state - every state change calls this instead of setting visibility itself
+  syncTeleportLines() {
+    this.buildTeleportLines(this.shouldShowTeleportLines());
+  }
+
+  // Settings entry: a setting change drops the editor's own toggle, then draws now since the loop doesn't render while paused
+  showTeleportLines() {
+    this.teleportLinesOverride = null;
+    this.syncTeleportLines();
+    app.graphics.render();
+  }
+
+  // Editor "ttv": visibility only, kept until the setting changes or another level loads
+  toggleTeleportLines() {
+    this.teleportLinesOverride = this.shouldShowTeleportLines() !== true;
+    this.syncTeleportLines();
+    app.graphics.render();
+  }
+
+  // Player route: builds the line while the route is on, or frees it - nothing is recorded, drawn or allocated while it's off
+  buildPlayerRoute(visible) {
+    this.playerRoute.visible = visible === true;
+    if (visible === true) {
+      if (this.playerRouteLine != null) return; // Already built, its recorded points stay
+      var geometry = new BufferGeometry();
+      geometry.setAttribute('position', new BufferAttribute(new Float32Array(PLAYER_ROUTE_CAPACITY * 3), 3));
+      geometry.setDrawRange(0, 0);
+      this.playerRouteLine = new Line(geometry, new LineBasicMaterial({ color: '#ffd700' }));
+      this.playerRouteLine.frustumCulled = false; // World-space geometry, so its own bounds mean nothing to the camera
+      this.playerRoute.add(this.playerRouteLine);
+      return;
+    }
+    if (this.playerRouteLine == null) return;
+    this.playerRouteLine.removeFromParent();
+    this.playerRouteLine.geometry.dispose();
+    this.playerRouteLine.material.dispose();
+    this.playerRouteLine = null;
+    this.clearPlayerRoute();
+  }
+
+  // Whether the route should be drawn right now: its own toggle, which is all that turns it on
+  shouldShowPlayerRoute() {
+    return this.playerRouteEnabled === true;
+  }
+
+  // Puts the route in step with the current state - every state change calls this instead of setting visibility itself
+  syncPlayerRoute() {
+    this.buildPlayerRoute(this.shouldShowPlayerRoute());
+  }
+
+  // Editor "tpr": starts a fresh route, kept until it's toggled off, the editor state is reset or another level loads
+  togglePlayerRoute() {
+    this.playerRouteEnabled = this.shouldShowPlayerRoute() !== true;
+    this.clearPlayerRoute();
+    this.syncPlayerRoute();
+    app.graphics.render();
+  }
+
+  // Reset Editor State: the route has no setting of its own, so off is where it goes back to
+  resetPlayerRoute() {
+    this.playerRouteEnabled = false;
+    this.syncPlayerRoute();
+  }
+
+  // Drops every recorded point, the line itself stays while the route is on
+  clearPlayerRoute() {
+    this.playerRouteStale = false;
+    this.playerRouteCheckpoints.clear();
+    this.playerRoutePoints = 0;
+    this.playerRouteStride = 1;
+    this.playerRouteTick = 0;
+    if (this.playerRouteLine != null) this.playerRouteLine.geometry.setDrawRange(0, 0);
+  }
+
+  // A checkpoint is identified by where it put the player, the same values Player.saveCheckpoint keeps
+  getPlayerRouteCheckpointKey(position) {
+    return position == null ? null : position.x + ',' + position.y + ',' + position.z;
+  }
+
+  // Every checkpoint touch comes through here, only the first one for a given checkpoint sets the route's cut point
+  markPlayerRouteCheckpoint(position) {
+    if (this.playerRouteLine == null) return;
+    var key = this.getPlayerRouteCheckpointKey(position);
+    if (key == null || this.playerRouteCheckpoints.has(key)) return;
+    this.playerRouteCheckpoints.set(key, this.playerRoutePoints);
+  }
+
+  // Respawning drops the failed excursion: the route goes back to where this checkpoint was first touched
+  truncatePlayerRouteToCheckpoint() {
+    if (this.playerRouteLine == null) return;
+    var index = this.playerRouteCheckpoints.get(this.getPlayerRouteCheckpointKey(app.player.checkpoint));
+    if (index == null || index >= this.playerRoutePoints) return;
+    this.playerRoutePoints = index;
+    this.playerRouteLine.geometry.attributes.position.clearUpdateRanges(); // The points past the cut are no longer drawn
+    this.playerRouteLine.geometry.setDrawRange(0, index);
+  }
+
+  // One physics tick of the player's real (not render-interpolated) position, ignored while the route is off
+  recordPlayerRoutePoint() {
+    if (this.playerRouteLine == null) return;
+    if (this.playerRouteStale === true) this.clearPlayerRoute(); // A reset left the old route on screen, this tick is the new attempt's first
+    if (this.playerRouteTick++ % this.playerRouteStride !== 0) return;
+    if (this.playerRoutePoints >= PLAYER_ROUTE_CAPACITY) this.halvePlayerRoute();
+    var points = this.playerRouteLine.geometry.attributes.position;
+    points.setXYZ(this.playerRoutePoints, app.player.body.position.x, -app.player.body.position.y, app.player.position.z);
+    this.playerRoutePoints++;
+    if (points.updateRanges.length < 256) points.addUpdateRange((this.playerRoutePoints - 1) * 3, 3); // Upload just the new point, a long gap between frames falls back to the whole buffer
+    else points.clearUpdateRanges();
+    points.needsUpdate = true;
+    this.playerRouteLine.geometry.setDrawRange(0, this.playerRoutePoints);
+  }
+
+  // A full route keeps every other point and records half as often, so a long run keeps its whole shape at lower resolution
+  halvePlayerRoute() {
+    var array = this.playerRouteLine.geometry.attributes.position.array;
+    var kept = 0;
+    for (var i = 0; i < this.playerRoutePoints; i += 2, kept++) {
+      array[kept * 3] = array[i * 3];
+      array[kept * 3 + 1] = array[i * 3 + 1];
+      array[kept * 3 + 2] = array[i * 3 + 2];
+    }
+    this.playerRoutePoints = kept;
+    this.playerRouteStride *= 2;
+    this.playerRouteCheckpoints.forEach((index, key) => this.playerRouteCheckpoints.set(key, Math.ceil(index / 2))); // Half the points are gone, so every cut point moves with them
+
+    this.playerRouteLine.geometry.attributes.position.clearUpdateRanges(); // The whole buffer moved
+  }
+
   updateHelpers() {
     this.children.forEach(function(child) {
       if (child.helper) child.updateHelper();
@@ -743,4 +1150,4 @@ class Level extends Group {
   }
 }
 
-export { Level };
+export { Level, flattenLevelChildren };

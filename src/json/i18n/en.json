@@ -178,6 +178,8 @@
       "quality": "Quality",
       "scale": "UI Scale",
       "show_fps": "Show FPS",
+      "teleport_visualizer": "Teleport Block Visualizer",
+      "teleport_visualizer_badge": "Verified badge requires the teleport block visualizer disabled",
       "title": "Graphics",
       "zoom": "Zoom",
       "zoom_badge": "Verified badge requires 180 zoom",
@@ -200,6 +202,7 @@
       "title": "Language"
     },
     "level_editor": {
+      "arrow_keys_fine_control": "Arrow Keys Fine Control",
       "draw_build_density": "Draw Build Density",
       "thin_build_thickness": "Thin Build Thickness",
       "title": "Level Editor"

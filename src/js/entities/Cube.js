@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, LineSegments, Mesh, MeshPhongMaterial, PointLight } from 'three';
+import { Box3, BoxGeometry, Group, LineSegments, Mesh, MeshPhongMaterial, PointLight } from 'three';
 import { Bodies, Body, Sleeping, Vector, Vertices } from 'matter-js';
 import { Shapes } from './Shapes.js';
 
@@ -52,7 +52,7 @@ class Cube extends Mesh {
     // Add helper
     this.helper = new Group();
     this.helper.visible = options.debug;
-    this.addHelper(this.hitbox);
+    this.hitboxHelper = this.addHelper(this.hitbox);
 
     // Update properties from options
     this.name = this.uuid;
@@ -62,6 +62,8 @@ class Cube extends Mesh {
     this.opacityOrigin = 1;
     this.isDeathBlock = false;
     this.isDeathBlockOrigin = false;
+    this.isIntangible = false;
+    this.isIntangibleOrigin = false;
     this.setPosition({ x: options.x, y: options.y, z: options.z });
     this.setRotation(options.angle);
     this.setScale({ x: options.scaleX, y: options.scaleY, z: options.scaleZ });
@@ -122,6 +124,23 @@ class Cube extends Mesh {
     var wireframe = new LineSegments(cube, new MeshPhongMaterial({ color: options.color, wireframe: true }));
     this.helper.add(wireframe);
     cube.translate(options.position.x, options.position.y, 0);
+    this.helperBox = null; // Cached bounds are stale once a part is added
+    return wireframe;
+  }
+
+  // World bounds of the hitbox helper, for render culling of blocks whose hitbox sticks out past their visual (ex: spike tips)
+  getHelperBox(target) {
+    if (this.helper == null || this.helper.children.length == 0) return null;
+    if (this.helperBox == null) {
+      this.helperBox = new Box3();
+      this.helper.children.forEach(child => {
+        if (child.geometry == null) return;
+        if (child.geometry.boundingBox == null) child.geometry.computeBoundingBox();
+        this.helperBox.union(child.geometry.boundingBox); // Helper geometry is unscaled, the helper mirrors the block's own transform
+      });
+    }
+    if (this.helperBox.isEmpty()) return null;
+    return target.copy(this.helperBox).applyMatrix4(this.matrixWorld);
   }
 
   setColors(color, updateOrigin = true) {
@@ -182,6 +201,7 @@ class Cube extends Mesh {
     if (this.getClass() === 'cube') {
       this.hitbox.isSensor = this.isDeathBlock;
       this.hitbox.class = this.isDeathBlock ? 'sensor' : 'hitbox';
+      this.hitboxHelper.material.color.set(this.isDeathBlock ? '#ff0000' : '#00ff00'); // Deadly hitboxes draw red like spike tips
     }
     if (updateOrigin == true) this.setDeathBlockOrigin(this.isDeathBlock);
   }
@@ -193,6 +213,26 @@ class Cube extends Mesh {
 
   getDeathBlock() {
     return this.isDeathBlock;
+  }
+
+  // Intangible: collides with nothing (mask 0), static ones are also left out of the physics world (see PhysicsLayers.isInWorld)
+  setIntangible(value, updateOrigin = true) {
+    value = value === true;
+    if (this.isIntangible !== value) {
+      if (updateOrigin == false) this.markModified();
+      this.isIntangible = value;
+      this.body.collisionFilter.mask = value ? 0 : -1;
+    }
+    if (updateOrigin == true) this.setIntangibleOrigin(value);
+  }
+
+  setIntangibleOrigin(isIntangible) {
+    this.isIntangibleOrigin = isIntangible;
+    this.markEdited();
+  }
+
+  getIntangible() {
+    return this.isIntangible;
   }
 
   setPosition(position = {}, updateOrigin = true) {
@@ -359,8 +399,8 @@ class Cube extends Mesh {
     return this.force;
   }
 
-  calculateForceDirection(bodyA, bodyB) {
-    var force = { x: 0.00025 * bodyB.mass, y: 0 }; // Left-to-right
+  calculateForceDirection(bodyA, bodyB, multiplier = 1) {
+    var force = { x: 0.00025 * bodyB.mass * multiplier, y: 0 }; // Left-to-right
     force = Vector.rotate(force, bodyA.angle);
 
     //return force;
@@ -393,6 +433,7 @@ class Cube extends Mesh {
     this.setJumpMode(this.jumpModeOrigin, false);
     this.setOpacity(this.opacityOrigin, false);
     this.setDeathBlock(this.isDeathBlockOrigin || false, false);
+    this.setIntangible(this.isIntangibleOrigin || false, false);
     Body.setVelocity(this.body, { x: 0, y: 0 });
     Body.setAngularVelocity(this.body, 0);
   }
@@ -679,30 +720,31 @@ class Cube extends Mesh {
     }
   }
 
+  // Exports the origin (start) values, so a level mid-playtest still saves its start state
   toJSON() {
     var json = {
       class: this.body.class,
       position: {
-        x: this.position.x,
-        y: this.position.y,
-        z: this.position.z,
+        x: this.positionOrigin.x,
+        y: this.positionOrigin.y,
+        z: this.positionOrigin.z,
       },
       rotation: {
-        x: this.rotation.x,
+        x: this.rotation.x, // Only z has an origin, x/y (flips) never change during play
         y: this.rotation.y,
-        z: this.rotation.z,
+        z: this.rotationOrigin,
       },
       scale: {
-        x: this.scale.x,
-        y: this.scale.y,
-        z: this.scale.z,
+        x: this.scaleOrigin.x,
+        y: this.scaleOrigin.y,
+        z: this.scaleOrigin.z,
       },
     };
 
     // Only include non-static data
-    if (this.body.isStatic == false) {
+    if (this.isStaticOrigin === false) {
       json.isStatic = false;
-      json.friction = this.body.friction;
+      json.friction = this.frictionOrigin;
     }
 
     // Include text if object is a tip
@@ -712,10 +754,13 @@ class Cube extends Mesh {
     if (this.color != null) json.color = this.color;
 
     // Include opacity only if not default (1)
-    if (this.opacity != null && this.opacity !== 1) json.opacity = this.opacity;
+    if (this.opacityOrigin != null && this.opacityOrigin !== 1) json.opacity = this.opacityOrigin;
 
     // Include death block flag only if enabled
-    if (this.isDeathBlock === true) json.isDeathBlock = true;
+    if (this.isDeathBlockOrigin === true) json.isDeathBlock = true;
+
+    // Include intangible flag only if enabled
+    if (this.isIntangibleOrigin === true) json.isIntangible = true;
 
     // Return json
     return json;

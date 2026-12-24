@@ -25,17 +25,32 @@ class LevelHistory {
     this.clear(); // Initialize empty
   }
 
-  save(description = "Edited level") {
+  // Saves with the same mergeKey as the latest entry replace it instead, so a run of edits is one undo step
+  save(description = "Edited level", mergeKey = null) {
     app.level.invalidateStatics(); // Every edit lands here, so blocks may have moved: rebuild culling grids and fully reset next time
     var previous = this.history[this.historyIndex];
     var level = app.level.exportToJSON(false); // Objects are stored as shared chunks below instead
-    this.history.length = this.historyIndex + 1; // Alt splice
-    this.history.push({
+    var entry = {
       'level': level,
       'chunks': this.getChunks(this.getLevelData(), previous),
-      'description': description
-    });
+      'groups': app.level.getGroupTree(), // Indices into the chunks' objects
+      'description': description,
+      'mergeKey': mergeKey
+    };
+    var isLatest = this.historyIndex == this.history.length - 1; // No redo pending
+    if (mergeKey != null && isLatest && previous?.mergeKey === mergeKey) {
+      this.history[this.historyIndex] = entry;
+      return;
+    }
+    this.history.length = this.historyIndex + 1; // Alt splice
+    this.history.push(entry);
     this.historyIndex++;
+  }
+
+  // The next save starts a new entry even if it has the latest entry's mergeKey
+  endMerge() {
+    var latest = this.history[this.historyIndex];
+    if (latest) latest.mergeKey = null;
   }
 
   clear() {
@@ -104,6 +119,7 @@ class LevelHistory {
     });
 
     var objects = [];
+    var built = []; // Objects in data order, for the group indices
     level.resetProperties();
     level.importProperties(entry.level);
     entry.chunks.forEach(chunk => chunk.forEach(data => {
@@ -116,11 +132,14 @@ class LevelHistory {
       else object = level.createObjectFromJSON(data);
       object.historyData = data;
       object.historyStale = false; // Building it from data ran the origin setters
+      built.push(object);
       var index = object === app.player ? objects.indexOf(object) : -1;
       if (index >= 0) objects.splice(index, 1); // A second player entry moves it, as add() does
       objects.push(object);
     }));
+    level.clearGroups(); // Before removals, which would prune them one block at a time
     level.setObjects(objects);
+    level.setGroupTree(entry.groups, built);
   }
 }
 
