@@ -21,6 +21,11 @@ class Tip extends Cube {
     this.addShapes(options);
   }
 
+  // The "!" glyph stands on local Y, the only axis it mirrors about
+  getFlipSymmetryAxis() {
+    return Math.PI / 2;
+  }
+
   addShapes(options) {
     var u = (options.scaleZ * 0.2); // unit size
     this.shapes.addCube({ color: '#0287ef', z: -(u * 0.5), scaleZ: (u * 4) });

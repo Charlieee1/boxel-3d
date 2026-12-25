@@ -111,6 +111,7 @@
       "custom_skin": "Custom Skin",
       "file_data_restored": "File Data Restored!",
       "info": "Info",
+      "invalid_chain": "Chain failed: no two selected blocks shared an end point. Overlap their ends so the end centres meet exactly (Centre snap lines them up).",
       "invalid_cut_out": "Cut-out failed: the cutter must overlap the target block without covering all of it.",
       "level_packs": "Level Packs",
       "paused": "Paused",

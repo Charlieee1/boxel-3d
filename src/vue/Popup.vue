@@ -1,5 +1,5 @@
 <script setup>
-  import { ref, onMounted, onUnmounted } from 'vue';
+  import { ref, nextTick, onMounted, onUnmounted } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { Utility } from '../js/Utility.js';
   import * as keybinds from '../js/Keybinds.js';
@@ -15,6 +15,7 @@
   var popupClass = ref(''); // Optional class from the event detail, for per-popup styling (ex: pause)
   var inputs = ref([]);
   var isOpen = ref(false);
+  var autofocusField = null; // Text input flagged `autofocus`, focused with its value selected on open
 
   // Add event listener(s)
   function addEventListeners() {
@@ -66,6 +67,14 @@
       }
     }
 
+    // Typing goes straight into an autofocused field, replacing the value it opens with
+    autofocusField = null;
+    nextTick(function() {
+      if (autofocusField == null) return;
+      autofocusField.focus();
+      autofocusField.select();
+    });
+
     // Trigger opened event
     setTimeout(function() {
       window.dispatchEvent(new CustomEvent('popupOpened'));
@@ -100,6 +109,15 @@
   function runLastInputCallback(e) {
     var lastInput = inputs.value[inputs.value.length - 1];
     if (lastInput) runCallback(lastInput.callback, e);
+  }
+
+  // Enter in a text field commits the typed value, then runs the input flagged `confirm`
+  function submitTextField(e) {
+    var confirmInput = inputs.value.find(input => input.confirm === true);
+    if (confirmInput == null) return; // Other popups keep their plain Enter behaviour
+    e.preventDefault();
+    e.target.blur(); // Fires the field's own change first, so the typed value is applied
+    runCallback(confirmInput.callback, e);
   }
 
   // Escape, the background and the X run the input flagged `cancel`, else the last one
@@ -165,7 +183,7 @@
             <template v-for="(input, index) of inputs">
               <div class="field" v-if="input.type == 'text'">
                 <label v-if="input.label" :for="'popup-' + input.type + '-' + index">{{ input.label }}</label>
-                <input :class="input.class" :id="'popup-' + input.type + '-' + index" type="text" :value="input.value" :style="input.style" v-on:[input.event]="runCallback(input.callback, $event)">
+                <input :class="input.class" :id="'popup-' + input.type + '-' + index" type="text" :value="input.value" :style="input.style" :ref="el => { if (input.autofocus === true) autofocusField = el }" v-on:[input.event]="runCallback(input.callback, $event)" @keydown.enter="submitTextField($event)">
               </div>
             </template>
           </div>

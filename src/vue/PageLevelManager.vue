@@ -183,7 +183,7 @@
     var levelData = getLevelData(item);
     var blockers = getVanillaBlockers(levelData);
     if (blockers.length > 0) return warnVanillaBlocked(blockers);
-    app.storage.saveExportToFile(JSON.stringify(convertToVanilla(levelData)), levelData.name + ' (vanilla).json', 'application/json');
+    app.storage.saveExportToFile(JSON.stringify(convertToVanilla(levelData)), levelData.name + '.json', 'application/json'); // Same file name as a normal share, vanilla loads it by name
   }
 
   // Exports the compact binary level format (see versioning.md)

@@ -4,6 +4,8 @@
 - Plugins
 - Group modify (be able to change many models at once)
 - Level editor guide
+- Command to delete duplicate blocks
+- Align blocks with selection rotation
 
 # Settings
 - External resources

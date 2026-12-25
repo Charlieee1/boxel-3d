@@ -49,6 +49,11 @@ class Gravity extends Cube {
     return json;
   }
 
+  // The arrow glyph is drawn symmetric about local Y, and that is the axis its gravity direction follows
+  getFlipSymmetryAxis() {
+    return Math.PI / 2;
+  }
+
   addShapes(options) {
     var u = (options.scaleZ / 9); // unit size
     this.shapes.addCube({ x: 0, y: 0, z: -(u * 0.5), scaleX: 1, scaleY: 1, scaleZ: (u * 6), color: '#0287ef' }); // Blue Box

@@ -4,7 +4,7 @@
 
   const props = defineProps({
     modelValue: { type: Boolean, default: false },
-    commands: { type: Array, default: () => [] } // [{ label, shorthand?, action }]
+    commands: { type: Array, default: () => [] } // [{ label, shorthand?, action }], shorthand is one string or a list
   });
   const emit = defineEmits(['update:modelValue']);
 
@@ -52,11 +52,17 @@
     return distance <= maxErrors ? 4 + distance : null;
   }
 
+  // Whether the whole search is one of the command's shorthands, which ranks it first
+  function isShorthand(query, shorthand) {
+    if (Array.isArray(shorthand)) return shorthand.includes(query);
+    return query === shorthand;
+  }
+
   // Sorted by match closeness, alphabetical for ties and when the search is empty
   const filteredCommands = computed(() => {
     var query = search.value.trim().toLowerCase();
     return props.commands
-      .map(command => ({ command, score: query === '' ? 0 : query === command.shorthand ? -1 : matchScore(query, command.label) }))
+      .map(command => ({ command, score: query === '' ? 0 : isShorthand(query, command.shorthand) ? -1 : matchScore(query, command.label) }))
       .filter(entry => entry.score != null)
       .sort((a, b) => a.score - b.score || a.command.label.localeCompare(b.command.label))
       .map(entry => entry.command);

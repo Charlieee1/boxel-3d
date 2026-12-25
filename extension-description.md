@@ -9,6 +9,17 @@ No internet? No problem. Play offline to beat your high scores.
 
 Changelog:
 
+v2.9.4-m1.4.1
+- Fixed editor snap command
+- Fixed chain tool
+- Fixed multiselect bugs
+- Fixed vertex-edge snap mode
+- Fixed pivot bugs
+- Fixed scale lock pugs
+- Fixed vanilla export
+- Fixed checkpoint startpos
+- Added opacity to block properties
+
 v2.9.4-m1.4.0
 - Fixed multiselection colour property modification
 - Fixed fast build bug

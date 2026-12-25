@@ -25,6 +25,11 @@ class Bounce extends Cube {
     // Prevent setting colors
   }
 
+  // The pad plate, its white marker and the base all sit along local Y, the only axis this mirrors about
+  getFlipSymmetryAxis() {
+    return Math.PI / 2;
+  }
+
   addShapes(options) {
     var u = (options.scaleZ * 0.2); // unit size
     this.shapes.addCube({ y: (u * 2), scaleX: (u * 5), scaleY: (u * 1), scaleZ: (u * 5), color: '#0287ef' });

@@ -515,11 +515,13 @@
   function popupOpened() {
     isClosed.value = false;
     isInputEnabled.value = false;
+    app.levelEditor.resolveEditorState('popupOpened');
   }
   
   function popupClosed() {
     isClosed.value = true;
     isClosing.value = false;
+    app.levelEditor.resolveEditorState('popupClosed');
   }
 
   function popupClosing() {
@@ -557,7 +559,9 @@
   }
 
   function saveThumbnail() {
-    app.pauseLevel();
+    // A running playtest leaves through the full transition, or isPlaytesting would stay set and gate every editor action
+    if (app.play == true) pauseLevel();
+    else app.pauseLevel();
     app.storage.screenshot({ width: 1280, height: 720, save: true });
   }
 
@@ -625,6 +629,7 @@
       app.updateCamera();
     }
     app.background.visible = false;
+    app.levelEditor.resolveEditorState('pauseLevel');
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
   }
   
@@ -633,6 +638,7 @@
     if (app.play == true) return; // Already playing: restarting the run is the rewind button's job
     var isResuming = pausedCameraRoll != null;
     var isCameraUnlocked = options?.cameraUnlocked === true;
+    app.levelEditor.endMultiselectForPlaytest(); // While still paused, so its blocks keep their edits as one history entry
     app.levelEditor.setCameraUnlocked(isCameraUnlocked); // Before startLevel and the camera setup below, which read it
     app.levelEditor.runEnded(); // The run moves objects again
     app.levelEditor.setPlaytesting(true);
@@ -664,6 +670,7 @@
       }
     }
     app.startLevel();
+    app.levelEditor.resolveEditorState('playCurrentLevel');
   }
 
   function resetBackground() {
@@ -972,17 +979,18 @@
   }
 
   // Block Properties popup: the selected block's exact value from a getter like 'getFriction', for its textbox
-  function getExactValue(getter) {
+  // `source`: the block to read instead of the selection itself, for properties a multiselection delegates to its blocks
+  function getExactValue(getter, source = null) {
     propertyRevision.value;
-    return toRaw(selectedObject.value)[getter]();
+    return toRaw(source != null ? source : selectedObject.value)[getter]();
   }
 
   // Block Properties popup textboxes: any real number goes to `apply`, an invalid one puts the current value back
-  function applyTypedNumber(e, getter, apply) {
+  function applyTypedNumber(e, getter, apply, source = null) {
     var text = e.target.value.trim();
     var value = Number(text);
     if (text === '' || !Number.isFinite(value)) {
-      e.target.value = getExactValue(getter);
+      e.target.value = getExactValue(getter, source);
       return;
     }
     e.target.value = value; // Normalised, since the setters parse with parseFloat
@@ -1037,7 +1045,7 @@
     }));
   }
 
-  // "Set Editor Snap" palette popup: OK applies the typed snap (0 is free placement), Cancel keeps the current one
+  // "Set Editor Snap" palette popup: OK (or Enter) applies the typed snap (0 is free placement), Cancel keeps the current one
   function openSetSnapPopup() {
     var snap = app.storage.readSettings().levelEditor.snap;
     window.dispatchEvent(new CustomEvent('openPopup', {
@@ -1045,9 +1053,9 @@
         class: 'editor',
         text: 'Set Editor Snap',
         inputs: [
-          { label: 'Snap', type: 'text', class: 'half-width', value: snap, callback: (e) => snap = e.target.value },
+          { label: 'Snap', type: 'text', class: 'half-width', value: snap, autofocus: true, callback: (e) => snap = e.target.value },
           { value: 'Cancel', type: 'button', cancel: true },
-          { value: 'OK', type: 'button', callback: () => {
+          { value: 'OK', type: 'button', confirm: true, callback: () => {
             var value = parseFloat(snap);
             if (Number.isFinite(value) && value >= 0) {
               var settings = app.storage.getSettings();
@@ -1086,6 +1094,7 @@
 
   function settingsOpened() {
     isSettingsOpen.value = true;
+    app.levelEditor.clearKeys(); // Its keys stop reaching the editor, so none of them may stay "held"
 
     // Freeze a running playtest while settings is open, same as campaign
     isPausedBySettings = app.play == true;
@@ -1107,6 +1116,7 @@
   // Cleared after the close finishes so the key that closed settings (Escape/E) isn't also handled here
   function settingsClosed() {
     isSettingsOpen.value = false;
+    app.levelEditor.resolveEditorState('settingsClosed');
   }
 
   function keydown(e) {
@@ -1197,6 +1207,7 @@
   onUnmounted(function() {
     // Run function after being unmounted (removed);
     app.canvas.classList.add('hidden');
+    app.levelEditor.clearKeys(); // The page's keyup listeners are going, so held keys can't be released later
     removeEventListeners();
     clearInterval(autosaveInterval);
     app.savedGroups.forgetEditing();
@@ -1415,6 +1426,10 @@
         <div class="property-row" v-if="selectedObject.getClass() === 'control'">
           <span class="label">Platformer Friction</span>
           <input type="text" :value="getExactValue('getControlFriction')" v-on:keyup.enter="$event.target.blur()" @change="applyTypedNumber($event, 'getControlFriction', updateControlFriction)">
+        </div>
+        <div class="property-row" v-if="getPropertySource('opacity')">
+          <span class="label">Opacity</span>
+          <input type="text" :value="getExactValue('getOpacity', getPropertySource('opacity'))" v-on:keyup.enter="$event.target.blur()" @change="applyTypedNumber($event, 'getOpacity', updateOpacity, getPropertySource('opacity'))">
         </div>
         <div class="property-row" v-if="selectedObject.getClass() === 'direction'">
           <span class="label">Speed Cap</span>

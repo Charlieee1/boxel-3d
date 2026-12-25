@@ -14,7 +14,10 @@ function flattenLevelChildren(children, tree = null) {
     if (child.class === 'group') {
       var group = [];
       visit(child.children || [], group);
-      if (group.length > 0) members.push(group);
+      if (group.length > 0) {
+        if (child.boxRotation) group.boxRotation = child.boxRotation; // Travels on the entry itself, files without one load as 0
+        members.push(group);
+      }
     }
     else {
       members.push(blocks.length);
@@ -526,6 +529,7 @@ class Level extends Group {
     var copyMember = member => {
       if (member.isStoredGroup !== true) return copies.get(member);
       var group = new Multiselection(true);
+      group.boxRotation = member.boxRotation; // A copy of a rotated group keeps its box rotation
       member.members.forEach(child => {
         var copy = copyMember(child);
         if (copy != null) group.addMember(copy);
@@ -583,7 +587,11 @@ class Level extends Group {
     if (this.groups.length === 0) return [];
     var indices = new Map();
     this.children.filter(object => object.type == "Mesh").forEach((object, i) => indices.set(object, i));
-    var toTree = group => group.members.map(member => member.isStoredGroup ? toTree(member) : indices.get(member)).filter(member => member != null);
+    var toTree = group => {
+      var entry = group.members.map(member => member.isStoredGroup ? toTree(member) : indices.get(member)).filter(member => member != null);
+      if (group.boxRotation) entry.boxRotation = group.boxRotation; // Same place flattenLevelChildren() puts it
+      return entry;
+    };
     return this.groups.map(toTree);
   }
 
@@ -597,6 +605,7 @@ class Level extends Group {
   addGroupTree(tree, objects) {
     var build = members => {
       var group = new Multiselection(true);
+      if (members.boxRotation) group.boxRotation = members.boxRotation; // Entries without one stay at 0
       members.forEach(member => {
         var child = Array.isArray(member) ? build(member) : objects[member];
         if (child == null || child === app.player) return;
@@ -616,8 +625,13 @@ class Level extends Group {
     var indices = new Map();
     this.children.forEach((child, i) => indices.set(child, i));
     var first = member => member.isStoredGroup ? member.getBlocks().reduce((min, block) => Math.min(min, indices.get(block)), Infinity) : indices.get(member);
+    var groupToJSON = group => {
+      var data = { class: 'group', children: toJSON(group.members) };
+      if (group.boxRotation) data.boxRotation = group.boxRotation; // Only a rotated group adds the key, so other files don't change
+      return data;
+    };
     var toJSON = list => list.map(member => [first(member), member]).sort((a, b) => a[0] - b[0])
-      .map(([, member]) => member.isStoredGroup ? { class: 'group', children: toJSON(member.members) } : member.toJSON());
+      .map(([, member]) => member.isStoredGroup ? groupToJSON(member) : member.toJSON());
     return toJSON(members);
   }
 
@@ -669,7 +683,12 @@ class Level extends Group {
 
     // Blocks in level order, stored groups nested as { class: 'group', children }
     var objects = this.children.filter(object => object.type == "Mesh" && object.isParticle == null); // Death particles aren't part of the level
-    var toJSON = items => items.map(item => Array.isArray(item.items) ? { class: 'group', children: toJSON(item.items) } : item.toJSON());
+    var toJSON = items => items.map(item => {
+      if (Array.isArray(item.items) == false) return item.toJSON();
+      var data = { class: 'group', children: toJSON(item.items) };
+      if (item.group?.boxRotation) data.boxRotation = item.group.boxRotation; // Only a rotated group adds the key, so other files don't change
+      return data;
+    });
     levelJSON.children = toJSON(this.nestObjects(objects));
 
     return levelJSON;

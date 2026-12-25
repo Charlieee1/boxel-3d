@@ -20,6 +20,12 @@ class Power extends Cube {
   setColors() {
     // Prevent setting colors
   }
+
+  // cube-power.glb's lightning bolt only has 2-fold rotational symmetry, no mirror line at any angle, so a
+  // flip can't be expressed as a rotation - null keeps this type on the old X/Y flip flag (see LevelEditor.applyFlip)
+  getFlipSymmetryAxis() {
+    return null;
+  }
 }
 
 export { Power };

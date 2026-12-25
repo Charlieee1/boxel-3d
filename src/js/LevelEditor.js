@@ -131,6 +131,7 @@ class LevelEditor {
 
     // ".": arm/set a custom rotation pivot point, overriding single/group rotation center until cleared.
     this.customPivot = null; // { x, y, z } while set, else null
+    this.customPivotOwner = null; // The block it was placed on, so deleting that block clears the pivot too
     this.pivotMarkerMesh = null;
     this.pivotProxy = null; // invisible Object3D the gizmo attaches to (in rotate mode) instead of the real object
     this.pivotProxyTarget = null; // the real object being remapped through the proxy
@@ -139,6 +140,10 @@ class LevelEditor {
 
     // "Play Without Camera Lock": the playtest keeps the editor camera and the mouse never reaches the player
     this.cameraUnlocked = false;
+
+    // "P" chain: true only while the invisible settle simulation runs, an input to the orbit policy (see getOrbitPolicy)
+    this.chainSettling = false;
+    this.resolvingEditorState = false; // Re-entrancy guard for resolveEditorState()
 
     // Session-only "Set as start position" playtest override (checkpoint property panel button, see OriginPageLevelEditor.vue).
     this.tempSpawnPosition = null;
@@ -231,6 +236,19 @@ class LevelEditor {
     for (const code in this.keys) this.keys[code] = false;
     this.stopFreeNudge(); // Its arrow keyups may be skipped too
     this.stopCameraKeys();
+    this.disableDragMove(); // A skipped "Q" keyup would keep taking every pointer event (ex: the marquee)
+    this.controlsPutty.lockRotation = false; // A skipped Shift keyup would line-lock every later putty drag
+    if (app.state == 'level-editor' && app.play == true) { // A skipped movement keyup would leave the playtest player walking
+      app.player.setControls('left', 0);
+      app.player.setControls('right', 0);
+    }
+    this.resolveEditorState('clearKeys');
+  }
+
+  // Whether the pointer-driven editor tools may act: only while editing, so an action still holding the slot
+  // can't fire mid-playtest. Drag-move ("Q") is the documented exception and is checked by its callers instead.
+  areToolsLive() {
+    return this.isEditorPaused();
   }
 
   pointerDown(e) {
@@ -239,9 +257,11 @@ class LevelEditor {
     this.controlsOrbit.rotateSpeed = 0; // Deactivate camera by default
     this.controlsOrbit.panSpeed = 0;
     if (this.dragMove.enabled) this.dragMoveDown(e);
-    else if (this.isMultiselectSelectionStage()) this.multiselectPointerDown(e);
-    else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerDown(e);
-    else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerDown(e);
+    else if (this.areToolsLive()) {
+      if (this.isMultiselectSelectionStage()) this.multiselectPointerDown(e);
+      else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerDown(e);
+      else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerDown(e);
+    }
     this.updateRender();
   }
 
@@ -253,10 +273,12 @@ class LevelEditor {
       return;
     }
 
-    if (this.isMultiselectSelectionStage()) this.multiselectPointerMove(e);
-    else if (this.exclusiveAction?.name === 'fast-build') this.fastBuildPointerMove(e);
-    else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerMove(e);
-    else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerMove(e);
+    if (this.areToolsLive()) {
+      if (this.isMultiselectSelectionStage()) this.multiselectPointerMove(e);
+      else if (this.exclusiveAction?.name === 'fast-build') this.fastBuildPointerMove(e);
+      else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerMove(e);
+      else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerMove(e);
+    }
 
     // Restore orbit camera speeds once the drag passes the click threshold.
     if (this.isSnapped() == false) {
@@ -270,25 +292,28 @@ class LevelEditor {
     this.up.set(e.clientX, e.clientY);
     this.drag = false;
     if (this.dragMove.enabled) this.dragMoveUp();
-    else if (this.isMultiselectSelectionStage()) this.multiselectPointerUp(e);
-    else if (this.isFastBuildActive() && e.button === 0 && keybinds.isHeld('editorDelete', this.keys)) this.buildDeleteClick(e);
-    else if (this.exclusiveAction?.name === 'fast-build') this.fastBuildPointerUp(e);
-    else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerUp(e);
-    else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerUp(e);
-    else if (this.exclusiveAction?.name === 'cut-out') this.cutOutPointerUp(e);
-    else if (this.exclusiveAction?.name === 'set-pivot') this.resolveCustomPivotClick(e);
-    else if (this.isChainAnchorStage()) this.chainAnchorPointerUp(e);
+    else if (this.areToolsLive()) {
+      if (this.isMultiselectSelectionStage()) this.multiselectPointerUp(e);
+      else if (this.isFastBuildActive() && e.button === 0 && keybinds.isHeld('editorDelete', this.keys)) this.buildDeleteClick(e);
+      else if (this.exclusiveAction?.name === 'fast-build') this.fastBuildPointerUp(e);
+      else if (this.exclusiveAction?.name === 'thin-build') this.thinBuildPointerUp(e);
+      else if (this.exclusiveAction?.name === 'draw-build') this.drawBuildPointerUp(e);
+      else if (this.exclusiveAction?.name === 'cut-out') this.cutOutPointerUp(e);
+      else if (this.isPivotArmed()) this.resolveCustomPivotClick(e);
+      else if (this.isChainAnchorStage()) this.chainAnchorPointerUp(e);
+    }
     this.updateRender();
   }
 
   // Whether an editor mode (drag-move, fast/thin/draw build, multiselect marquee/anchor, cut-out, set-pivot) suppresses vanilla clicking; transform stage is not suppressed.
   isVanillaClickingSuppressed() {
-    return this.dragMove.enabled
-      || this.exclusiveAction?.name === 'fast-build'
+    if (this.dragMove.enabled) return true; // Drag-move is the one tool that also works during a playtest
+    if (this.areToolsLive() == false) return false; // An action still holding the slot mustn't swallow gameplay clicks
+    return this.exclusiveAction?.name === 'fast-build'
       || this.exclusiveAction?.name === 'thin-build'
       || this.exclusiveAction?.name === 'draw-build'
       || this.exclusiveAction?.name === 'cut-out'
-      || this.exclusiveAction?.name === 'set-pivot'
+      || this.isPivotArmed()
       || this.isChainAnchorStage()
       || this.isMultiselectSelectionStage();
   }
@@ -795,6 +820,7 @@ class LevelEditor {
     action.group.showOutlines(app.scene, false);
     action.originalStats = null;
     action.groupBox = null;
+    action.groupRotations = null; // Remembered rotations of the stored groups inside the selection, at the start
     action.historyIndex = null;
     action.dataSnapshot = null; // Exported blocks at the start, to tell whether confirming changed anything
     action.changed = false;
@@ -843,6 +869,7 @@ class LevelEditor {
     this.setOrbitLeftEnabled(true);        // restore left-button pan
     this.setOrbitInteractionEnabled(true); // in case Q was used mid-action
     this.endExclusiveAction();
+    this.resolveEditorState('cleanupMultiselect');
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
     this.updateRender();
   }
@@ -1077,7 +1104,9 @@ class LevelEditor {
       sx: obj.scale.x, sy: obj.scale.y, sz: obj.scale.z,
       color: obj.color, opacity: obj.getOpacity(), isDeathBlock: obj.getDeathBlock() // Restored on cancel
     }));
-    action.groupBox = this.getGroupBox(blocks);
+    action.groupBox = this.getGroupBox(blocks, group.boxRotation || 0);
+    // Nested stored groups turn with the selection too
+    action.groupRotations = this.collectNestedStoredGroups(group).map(member => ({ group: member, rotation: member.boxRotation || 0 }));
 
     // Preserve the pre-transform history point so confirm/cancel always resolve to one clean entry.
     if (action.historyIndex == null) action.historyIndex = app.levelHistory.historyIndex;
@@ -1111,21 +1140,33 @@ class LevelEditor {
     window.dispatchEvent(new CustomEvent('setSelectedObject', { detail: block }));
   }
 
-  // Bounding box of blocks, centred on the custom pivot if one is set
-  getGroupBox(blocks) {
+  // Bounding box of blocks, measured in the frame `rotation` turns, centred on the custom pivot if one is set
+  getGroupBox(blocks, rotation = 0) {
+    var cos = Math.cos(rotation), sin = Math.sin(rotation);
     var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
     blocks.forEach(obj => {
-      minX = Math.min(minX, obj.position.x - 0.5 * Math.abs(obj.scale.x));
-      maxX = Math.max(maxX, obj.position.x + 0.5 * Math.abs(obj.scale.x));
-      minY = Math.min(minY, obj.position.y - 0.5 * Math.abs(obj.scale.y));
-      maxY = Math.max(maxY, obj.position.y + 0.5 * Math.abs(obj.scale.y));
+      // Block extents stay the block's own: members turned with the group are axis-aligned in this frame
+      var x = rotation === 0 ? obj.position.x : cos * obj.position.x + sin * obj.position.y;
+      var y = rotation === 0 ? obj.position.y : cos * obj.position.y - sin * obj.position.x;
+      minX = Math.min(minX, x - 0.5 * Math.abs(obj.scale.x));
+      maxX = Math.max(maxX, x + 0.5 * Math.abs(obj.scale.x));
+      minY = Math.min(minY, y - 0.5 * Math.abs(obj.scale.y));
+      maxY = Math.max(maxY, y + 0.5 * Math.abs(obj.scale.y));
       minZ = Math.min(minZ, obj.position.z - 0.5 * Math.abs(obj.scale.z));
       maxZ = Math.max(maxZ, obj.position.z + 0.5 * Math.abs(obj.scale.z));
     });
     var box = {
       midX: 0.5 * (minX + maxX), midY: 0.5 * (minY + maxY), midZ: 0.5 * (minZ + maxZ),
-      boxX: (maxX - minX) || app.BOX_SIZE, boxY: (maxY - minY) || app.BOX_SIZE, boxZ: (maxZ - minZ) || app.BOX_SIZE
+      boxX: (maxX - minX) || app.BOX_SIZE, boxY: (maxY - minY) || app.BOX_SIZE, boxZ: (maxZ - minZ) || app.BOX_SIZE,
+      rotation: rotation // Where the box (and so every member's own rotation) already stands before this session turns it
     };
+
+    // The centre goes back to world space, since that is where the gizmo sits
+    if (rotation !== 0) {
+      var worldX = cos * box.midX - sin * box.midY;
+      box.midY = sin * box.midX + cos * box.midY;
+      box.midX = worldX;
+    }
 
     // A custom pivot (".") overrides the group's rotation center by moving the multiselection itself there -
     // scale/translate for this transform session become relative to it too (documented tradeoff, see keybinds.md "." details).
@@ -1140,7 +1181,7 @@ class LevelEditor {
   // Puts a multiselection's gizmo transform on its box and outlines it
   placeGroupOnBox(group, box) {
     group.position.set(box.midX, box.midY, box.midZ);
-    group.rotation.set(0, 0, 0);
+    group.rotation.set(0, 0, box.rotation || 0); // A stored group comes back turned the way it was left
     group.scale.set(box.boxX, box.boxY, box.boxZ);
     app.scene.add(group);
     group.updateMatrixWorld();
@@ -1156,7 +1197,7 @@ class LevelEditor {
     var box = action.groupBox;
 
     var scaleMode = action.scaleMode || 'free';
-    var factors = this.lockScaleFactors({ x: ctrl.scale.x / box.boxX, y: ctrl.scale.y / box.boxY, z: ctrl.scale.z / box.boxZ }, scaleMode);
+    var factors = this.lockScaleFactors({ x: ctrl.scale.x / box.boxX, y: ctrl.scale.y / box.boxY, z: ctrl.scale.z / box.boxZ }, scaleMode, this.getDraggedScaleHandle());
     var factorX = factors.x, factorY = factors.y, factorZ = factors.z;
 
     // Keep the selection box's own displayed scale in sync with the locked factors, not just the raw drag.
@@ -1165,20 +1206,28 @@ class LevelEditor {
       ctrl.updateMatrixWorld();
     }
 
+    // Only this session's turn past where the box already stood, so a remembered rotation is never applied twice
+    var spin = { x: ctrl.rotation.x, y: ctrl.rotation.y, z: ctrl.rotation.z - box.rotation };
+    if (ctrl.isStoredGroup) ctrl.boxRotation = ctrl.rotation.z; // The group remembers the rotation it is left at
+    if (action.groupRotations) action.groupRotations.forEach(entry => entry.group.boxRotation = entry.rotation + spin.z);
+
     for (var i = 0; i < action.selected.length; i++) {
       var obj = action.selected[i];
       var o = action.originalStats[i];
 
-      var rel = this.rotatePointForGroup(
-        factorX * (o.x - box.midX),
-        factorY * (o.y - box.midY),
-        factorZ * (o.z - box.midZ),
-        ctrl.rotation
-      );
+      var baseX = o.x - box.midX, baseY = o.y - box.midY, baseZ = o.z - box.midZ;
+      var scaled = this.scaleGroupOffset(baseX, baseY, baseZ, factors, box.rotation);
+      var rel = this.rotatePointForGroup(scaled[0], scaled[1], scaled[2], spin);
+      // A flipped block's local Z is mirrored, so the group's Z rotation has to turn it the other way (see applyFlip)
+      var spinZ = this.isFlipMirrored(o.rx, o.ry) ? -spin.z : spin.z;
 
       obj.setScale({ x: o.sx * factorX, y: o.sy * factorY, z: o.sz * factorZ }, true);
-      obj.setRotation({ x: o.rx + ctrl.rotation.x, y: o.ry + ctrl.rotation.y, z: o.rz + ctrl.rotation.z }, true);
-      obj.setPosition({ x: rel[0] + ctrl.position.x, y: rel[1] + ctrl.position.y, z: rel[2] + ctrl.position.z }, true);
+      obj.setRotation({ x: o.rx + spin.x, y: o.ry + spin.y, z: o.rz + spinZ }, true);
+      obj.setPosition({
+        x: this.groupTransformedCoord(o.x, baseX, rel[0], ctrl.position.x - box.midX),
+        y: this.groupTransformedCoord(o.y, baseY, rel[1], ctrl.position.y - box.midY),
+        z: this.groupTransformedCoord(o.z, baseZ, rel[2], ctrl.position.z - box.midZ)
+      }, true);
       obj.updateMatrixWorld();
       obj.updateHelper();
     }
@@ -1189,6 +1238,9 @@ class LevelEditor {
   revertGroupTransform() {
     var action = this.exclusiveAction;
     if (action == null || action.originalStats == null) return;
+    // Back to the rotations they were selected at
+    if (action.group?.isStoredGroup && action.groupBox) action.group.boxRotation = action.groupBox.rotation;
+    if (action.groupRotations) action.groupRotations.forEach(entry => entry.group.boxRotation = entry.rotation);
     for (var i = 0; i < action.selected.length; i++) {
       var obj = action.selected[i];
       var o = action.originalStats[i];
@@ -1215,6 +1267,37 @@ class LevelEditor {
     return [x, y, z];
   }
 
+  // Every stored group nested inside a selection, so a turn on the whole reaches their remembered rotation
+  collectNestedStoredGroups(group) {
+    var found = [];
+    var visit = member => member.members.forEach(child => {
+      if (child.isMultiselection !== true) return;
+      if (child.isStoredGroup) found.push(child);
+      visit(child);
+    });
+    visit(group);
+    return found;
+  }
+
+  // Scales a box-relative offset along the group's own axes; an untouched scale returns the offset unchanged
+  scaleGroupOffset(x, y, z, factors, rotation) {
+    if (factors.x === 1 && factors.y === 1 && factors.z === 1) return [x, y, z];
+    if (!rotation) return [factors.x * x, factors.y * y, factors.z * z];
+    var local = this.rotatePointForGroup(x, y, z, { x: 0, y: 0, z: -rotation });
+    return this.rotatePointForGroup(factors.x * local[0], factors.y * local[1], factors.z * local[2], { x: 0, y: 0, z: rotation });
+  }
+
+  // A block coordinate under the group's transform: adding the net change keeps untouched axes bit-exact
+  groupTransformedCoord(original, base, rotated, delta) {
+    var change = rotated - base + delta;
+    return change === 0 ? original : original + change;
+  }
+
+  // Whether a block's flips mirror its local Z, reversing a Z rotation applied on top of them (see applyFlip)
+  isFlipMirrored(rotationX, rotationY) {
+    return (Math.cos(rotationX) < 0) !== (Math.cos(rotationY) < 0);
+  }
+
   // Whether the session edited its blocks
   hasMultiselectChanged(action) {
     if (action.changed) return true;
@@ -1233,6 +1316,13 @@ class LevelEditor {
       this.truncateHistory(idx);
       if (changed) app.levelHistory.save('Multiselect transform');
     }
+  }
+
+  // A starting playtest ends any multiselect: a transformed selection keeps its edits, a box select or chain staging is dropped
+  endMultiselectForPlaytest() {
+    if (this.exclusiveAction?.name !== 'multiselect') return;
+    if (this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain') this.confirmMultiselectTransform();
+    else this.cancelAction();
   }
 
   cancelMultiselectTransform() {
@@ -1262,26 +1352,41 @@ class LevelEditor {
     else this.blockScaleMode = next;
   }
 
-  // Scale factors under a lock: the dragged axis (furthest from 1) drives the locked ones, they aren't averaged
-  lockScaleFactors(factors, mode) {
+  // The gizmo handle a scale drag is holding, null when nothing is being dragged (`axis` is also set on plain hover)
+  getDraggedScaleHandle() {
+    return this.controlsTransform.dragging ? (this.controlsTransform.axis || null) : null;
+  }
+
+  // Scale factors under a lock: the dragged axis drives the locked ones, taken from the gizmo handle (see drivingScaleFactor)
+  lockScaleFactors(factors, mode, handle = null) {
     var { x, y, z } = factors;
     if (mode === 'xy-locked') {
-      var xy = Math.abs(x - 1) >= Math.abs(y - 1) ? x : y;
+      var xy = this.drivingScaleFactor([[x, 'X'], [y, 'Y']], handle);
       return { x: xy, y: xy, z };
     }
     if (mode === 'xyz-locked') {
-      var drive = Math.abs(x - 1) >= Math.abs(y - 1) ? x : y;
-      if (Math.abs(z - 1) > Math.abs(drive - 1)) drive = z;
+      var drive = this.drivingScaleFactor([[x, 'X'], [y, 'Y'], [z, 'Z']], handle);
       return { x: drive, y: drive, z: drive };
     }
     return { x, y, z };
+  }
+
+  // The factor a lock follows: among the handle's own axes, the one furthest from 1
+  drivingScaleFactor(entries, handle) {
+    var dragged = handle == null ? [] : entries.filter(entry => handle.includes(entry[1]));
+    var pool = dragged.length > 0 ? dragged : entries;
+    var best = pool[0][0];
+    for (var i = 1; i < pool.length; i++) {
+      if (Math.abs(pool[i][0] - 1) > Math.abs(best - 1)) best = pool[i][0];
+    }
+    return best;
   }
 
   // Applies the single-block scale lock to a scale drag or arrow step, relative to the size at its start
   applyBlockScaleLock(object) {
     var start = object?.scale0;
     if (this.blockScaleMode === 'free' || this.exclusiveAction != null || start == null || object.isMultiselection) return;
-    var factors = this.lockScaleFactors({ x: object.scale.x / start.x, y: object.scale.y / start.y, z: object.scale.z / start.z }, this.blockScaleMode);
+    var factors = this.lockScaleFactors({ x: object.scale.x / start.x, y: object.scale.y / start.y, z: object.scale.z / start.z }, this.blockScaleMode, this.getDraggedScaleHandle());
     object.scale.set(start.x * factors.x, start.y * factors.y, start.z * factors.z);
     object.updateMatrixWorld();
   }
@@ -1477,6 +1582,8 @@ class LevelEditor {
     var movingEnds = matchCentres ? app.util.getBlockEndCandidates(obj) : null;
     var movingVertices = matchVertices || matchEdges ? moving.vertices.map((p, i) => ({ point: p, local: moving.localVertices[i] })) : [];
     var movingCentres = matchCentres ? movingEnds.points.map((p, i) => ({ point: p, local: movingEnds.locals[i] })) : [];
+    var movingEdges = matchEdges ? app.util.getBlockEdges(obj) : []; // The block's own edges, against other blocks' vertices
+    var movingInverse = matchEdges ? obj.quaternion.clone().invert() : null; // Back into the local point scale snapping needs
 
     var best = null, bestDist = tolerance;
     var children = app.level.children;
@@ -1493,6 +1600,19 @@ class LevelEditor {
             var de = Math.hypot(mvc.point.x - ep.x, mvc.point.y - ep.y, mvc.point.z - ep.z);
             var rankE = constraint == null ? de : this.constrainedDistance(mvc.point, ep, constraint);
             if (rankE < bestDist && this.isSnapInReach(de, tolerance, constraint)) { bestDist = rankE; best = { moving: mvc.point, local: mvc.local, target: ep }; }
+          }
+        }
+        // The other way round: one of this block's own edges onto one of the other block's vertices
+        var corners = app.util.getBlockEndPoints(other).vertices;
+        for (var me = 0; me < movingEdges.length; me++) {
+          for (var tv = 0; tv < corners.length; tv++) {
+            var mep = this.closestPointOnSegment(corners[tv], movingEdges[me][0], movingEdges[me][1]);
+            var dv = Math.hypot(mep.x - corners[tv].x, mep.y - corners[tv].y, mep.z - corners[tv].z);
+            var rankV = constraint == null ? dv : this.constrainedDistance(mep, corners[tv], constraint);
+            if (rankV < bestDist && this.isSnapInReach(dv, tolerance, constraint)) {
+              bestDist = rankV;
+              best = { moving: mep, local: new Vector3(mep.x - obj.position.x, mep.y - obj.position.y, mep.z - obj.position.z).applyQuaternion(movingInverse), target: corners[tv] };
+            }
           }
         }
       }
@@ -1751,10 +1871,12 @@ class LevelEditor {
 
     var members = new Set(selected);
     var moving = [];
+    var movingEdges = []; // The members' own edges, against every outside block's vertices
     for (var m = 0; m < selected.length; m++) {
       if (selected[m].isCube !== true) continue;
       var points = matchCentres ? app.util.getBlockEndCandidates(selected[m]).points : app.util.getBlockEndPoints(selected[m]).vertices;
       for (var q = 0; q < points.length; q++) moving.push(points[q]);
+      if (matchEdges) movingEdges.push(...app.util.getBlockEdges(selected[m]));
     }
 
     var best = null, bestDist = tolerance;
@@ -1770,6 +1892,18 @@ class LevelEditor {
           var d = Math.hypot(mp.x - tp.x, mp.y - tp.y, mp.z - tp.z);
           var rank = constraint == null ? d : this.constrainedDistance(mp, tp, constraint); // A constrained drag ranks along what it can move
           if (rank < bestDist && d < tolerance) { bestDist = rank; best = { moving: mp, target: tp }; }
+        }
+      }
+      // The other way round: one of the members' own edges onto one of this block's vertices
+      if (matchEdges) {
+        var corners = app.util.getBlockEndPoints(other).vertices;
+        for (var me = 0; me < movingEdges.length; me++) {
+          for (var tv = 0; tv < corners.length; tv++) {
+            var mep = this.closestPointOnSegment(corners[tv], movingEdges[me][0], movingEdges[me][1]);
+            var dv = Math.hypot(mep.x - corners[tv].x, mep.y - corners[tv].y, mep.z - corners[tv].z);
+            var rankV = constraint == null ? dv : this.constrainedDistance(mep, corners[tv], constraint);
+            if (rankV < bestDist && dv < tolerance) { bestDist = rankV; best = { moving: mep, target: corners[tv] }; }
+          }
         }
       }
     }
@@ -1934,8 +2068,18 @@ class LevelEditor {
 
   // ".": arms custom-pivot placement; the next click resolves a 3D point which becomes the pivot (see keybinds.md).
   armCustomPivot() {
+    // A selected multiselection keeps its own action slot, so the arming lives on it as a flag instead (see isPivotArmed)
+    if (this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain') {
+      this.exclusiveAction.pivotArmed = true;
+      return;
+    }
     if (this.canPerformEditorAction() == false) return;
     this.startExclusiveAction('set-pivot', { cancel: () => this.endExclusiveAction() });
+  }
+
+  // Whether the next click places the custom pivot: its own action, or a multiselect transform armed by "."
+  isPivotArmed() {
+    return this.exclusiveAction?.name === 'set-pivot' || this.exclusiveAction?.pivotArmed === true;
   }
 
   // Click while armed: resolve a 3D point on the current-Z plane and set it as the custom rotation pivot.
@@ -1947,24 +2091,33 @@ class LevelEditor {
     // own pointerup listener fires, so this flag (not just isVanillaClickingSuppressed) stops that second
     // listener from falling through to normal select/deselect handling on the same click.
     e.editorClickHandled = true;
+    var clicked = app.mouse.clickObject(e); // The block it belongs to, so deleting that block takes the pivot too
     var point = app.mouse.getPositionOnPlane(e, this.currentZ);
     // Same snapping as block placement: grid snap at the snap size, or vertex/centre snap when those modes are on
-    if (point) this.setCustomPivot(this.snapPoint({ x: point.x, y: point.y, z: point.z }, null, true));
-    this.endExclusiveAction();
+    if (point) this.setCustomPivot(this.snapPoint({ x: point.x, y: point.y, z: point.z }, null, true), clicked);
+    // A multiselect transform only held the arming flag, its own action slot stays claimed
+    if (this.exclusiveAction?.name === 'set-pivot') this.endExclusiveAction();
+    else if (this.exclusiveAction) this.exclusiveAction.pivotArmed = false;
   }
 
-  setCustomPivot(point) {
+  setCustomPivot(point, owner = null) {
+    // A selection turns around its box centre, so the pivot re-centres that box: edits so far become their own undo step
+    var group = this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain' ? this.exclusiveAction.group : null;
+    if (group != null) this.confirmMultiselectTransform();
     this.customPivot = point;
+    this.customPivotOwner = owner?.isCube === true && owner !== app.player ? owner : null;
     this.showPivotMarker();
     window.dispatchEvent(new CustomEvent('customPivotSet', { detail: point }));
+    if (group != null) this.selectMultiselection(group);
     // Re-attach immediately so an already-active rotate gizmo picks up the new pivot without reselecting.
-    if (this.selectedMode === 'rotate' && app.selectedObject) this.attachControls(app.selectedObject);
+    else if (this.selectedMode === 'rotate' && app.selectedObject) this.attachControls(app.selectedObject);
   }
 
   // Clears the custom pivot: on deselect, or once a non-rotate transform actually completes (see keybinds.md).
   clearCustomPivot() {
     if (this.customPivot == null) return;
     this.customPivot = null;
+    this.customPivotOwner = null;
     this.hidePivotMarker();
     window.dispatchEvent(new CustomEvent('customPivotCleared'));
     // Falling back to the object's own origin/group bbox center needs a normal (non-proxy) re-attach.
@@ -1993,8 +2146,14 @@ class LevelEditor {
     return this.customPivot != null && this.isEditorPaused();
   }
 
+  // Whether the block the pivot was placed on has left the level (deleted, or rebuilt by a history reload)
+  isCustomPivotOrphaned() {
+    return this.customPivot != null && this.customPivotOwner != null && this.customPivotOwner.parent !== app.level;
+  }
+
   // Puts the marker in step with the current state - every render does, so no transition has to remember to
   syncPivotMarker() {
+    if (this.isCustomPivotOrphaned()) return this.clearCustomPivot(); // Its block is gone, so the pivot goes with it
     if (this.shouldShowPivotMarker() == false) {
       if (this.pivotMarkerMesh) this.pivotMarkerMesh.visible = false;
       return;
@@ -2036,6 +2195,7 @@ class LevelEditor {
   }
 
   updateRender() {
+    this.resolveEditorState('render'); // Every pointer move, key and transition reconciles the interactive state
     // Only force render level editor while editing (a popup holding a playtest needs no renders)
     if (this.isEditorPaused()) {
       // Manually update matrices for edited objects (scene.matrixWorldAutoUpdate is off)
@@ -2589,13 +2749,13 @@ class LevelEditor {
     obj.updateMatrixWorld();
   }
 
-  // "C" (3rd press): sets every selected block's static/dynamic state (dynamic by default, static if flagged
-  // anchor - regardless of the block's own prior static/dynamic setting), then builds temporary constraints
-  // scoped to just this selection (see Level.buildChainLinksForCandidates - chain membership is exactly the
-  // blocks run through this "P" flow, not level-wide). If any pair actually linked, the selection is settled
-  // invisibly under gravity and baked into static geometry (see settleChainAndBake) - this is a one-time
-  // level-authoring aid, not a persistent feature, so nothing chain-related survives past this call other
-  // than the blocks' final settled positions. If nothing linked, there's nothing to settle - same as before.
+  // "C" (3rd press): builds temporary constraints scoped to just this selection (see
+  // Level.buildChainLinksForCandidates - chain membership is exactly the blocks run through this "P" flow, not
+  // level-wide), then sets every selected block's static/dynamic state (dynamic by default, static if flagged
+  // anchor - regardless of the block's own prior static/dynamic setting) and settles the selection invisibly
+  // under gravity, baking it into static geometry (see settleChainAndBake) - this is a one-time level-authoring
+  // aid, not a persistent feature, so nothing chain-related survives past this call other than the blocks' final
+  // settled positions. If nothing linked, there's nothing to settle and nothing is changed at all (see below).
   confirmChain() {
     var action = this.exclusiveAction;
     var blocks = action.selected;
@@ -2605,19 +2765,36 @@ class LevelEditor {
       return;
     }
 
-    blocks.forEach(obj => obj.setStatic(action.anchors.has(obj)));
+    // Links are found first: a selection that can't link must leave the level exactly as it was - no static/dynamic
+    // override, no history entry - since nothing settles and the change would be invisible (link detection reads
+    // geometry only, so the blocks' static state can't affect which pairs link).
     var { constraints } = app.level.buildChainLinksForCandidates(blocks);
 
     if (constraints.length === 0) {
-      app.levelHistory.save('Created chain');
       this.cleanupMultiselect();
+      this.showChainError(); // Nothing linked, so nothing settles - say so instead of ending silently
       return;
     }
+
+    blocks.forEach(obj => obj.setStatic(action.anchors.has(obj)));
 
     // Block re-entrancy (stray "C"/"V"/Escape presses) while the settle simulation is running below.
     action.confirm = () => {};
     action.cancel = () => {};
     this.settleChainAndBake(blocks, constraints);
+  }
+
+  // Error popup for a chain that linked no pair at all, same mechanism as cut-out's validation failures.
+  showChainError() {
+    window.dispatchEvent(new CustomEvent('openPopup', {
+      detail: {
+        class: 'editor',
+        text: 'popup.text.invalid_chain',
+        inputs: [
+          { value: 'popup.button.close', type: 'button' }
+        ]
+      }
+    }));
   }
 
   // Runs the chain's confirmed candidates forward through Matter in a single synchronous loop (Matter can
@@ -2641,6 +2818,7 @@ class LevelEditor {
     });
 
     blocks.forEach(obj => obj.visible = false);
+    this.chainSettling = true; // An input to the orbit policy, so a failed settle can't strand the camera
     this.setOrbitInteractionEnabled(false);
     window.dispatchEvent(new CustomEvent('chainSettleStarted')); // Loading overlay, see LevelEditorOverlay.vue
 
@@ -2697,6 +2875,7 @@ class LevelEditor {
     });
 
     window.dispatchEvent(new CustomEvent('chainSettleEnded'));
+    this.chainSettling = false;
     this.setOrbitInteractionEnabled(true);
     // Every candidate's own origin now holds its final baked position/rotation/scale/static state (above) -
     // resetLevel() cleanly returns the whole level (chain blocks and everything else) to that baseline,
@@ -2740,33 +2919,70 @@ class LevelEditor {
     app.levelHistory.save('Flipped object');
   }
 
-  // Flips every selected block's position around the live multiselection center, plus each block's own flip - folds into the transform's one history entry, same as Q/I/D above.
+  // Flips every selected block across the selection box's own XZ/YZ plane, then rebuilds the selection from the result
   flipMultiselectGroup(plane) {
     var action = this.exclusiveAction;
     if (action.selected.length === 0) return;
     var ctrl = action.group;
     if (ctrl == null) return;
+    var rotation = ctrl.rotation.z; // Where the box stands now, custom pivot included (it is the box's own centre)
+    var nested = this.collectNestedStoredGroups(ctrl); // Before the rebuild re-snapshots their rotations
 
-    action.selected.forEach((obj, i) => {
-      if (plane === 'xz') obj.position.y = 2 * ctrl.position.y - obj.position.y;
-      else obj.position.x = 2 * ctrl.position.x - obj.position.x;
+    action.selected.forEach(obj => {
+      this.mirrorAcrossGroupPlane(obj, plane, ctrl.position, rotation);
       obj.setPosition(obj.position);
-      this.applyFlip(obj, plane);
+      this.applyFlip(obj, plane, rotation);
       obj.updateMatrixWorld();
       obj.updateHelper();
-
-      // Keep the transform snapshot in sync so a later drag or cancel doesn't silently discard the flip.
-      var o = action.originalStats[i];
-      o.x = obj.position.x; o.y = obj.position.y; o.z = obj.position.z;
-      o.rx = obj.rotation.x; o.ry = obj.rotation.y; o.rz = obj.rotation.z;
     });
+
+    // A nested group's own frame is mirrored along with its members, so what it remembers has to follow (see getGroupBox)
+    var mirror = this.flipMirrorAngle(plane, rotation);
+    nested.forEach(group => { group.boxRotation = 2 * mirror - (group.boxRotation || 0); });
+    // The box's own frame maps onto itself, so the rebuilt box still stands where this one does
+    ctrl.boxRotation = rotation;
+
+    // Recompute the whole selection: box, member snapshots and nested rotations all re-derived, never patched
+    this.enterMultiselectTransform(ctrl);
     this.updateRender();
   }
 
-  // Toggles a 180° flip flag for the given plane; purely visual since Matter.js's 2D body only reads rotation.z.
-  applyFlip(obj, plane) {
-    if (plane === 'xz') obj.setRotation({ x: obj.rotation.x === 0 ? Math.PI : 0, y: obj.rotation.y, z: obj.rotation.z });
-    else obj.setRotation({ x: obj.rotation.x, y: obj.rotation.y === 0 ? Math.PI : 0, z: obj.rotation.z });
+  // Mirrors a block's position across the box's own XZ/YZ plane through `centre`; rotation 0 keeps the old expression
+  mirrorAcrossGroupPlane(obj, plane, centre, rotation) {
+    if (rotation === 0) {
+      if (plane === 'xz') obj.position.y = 2 * centre.y - obj.position.y;
+      else obj.position.x = 2 * centre.x - obj.position.x;
+      return;
+    }
+    var cos = Math.cos(rotation), sin = Math.sin(rotation);
+    var normalX = plane === 'xz' ? -sin : cos; // The box's own Y axis for an XZ mirror, its X axis for a YZ one
+    var normalY = plane === 'xz' ? cos : sin;
+    var distance = (obj.position.x - centre.x) * normalX + (obj.position.y - centre.y) * normalY;
+    obj.position.x -= 2 * distance * normalX;
+    obj.position.y -= 2 * distance * normalY;
+  }
+
+  // World angle of a flip's mirror line: an XZ flip mirrors about the box's own X axis, a YZ flip about its Y axis
+  flipMirrorAngle(plane, rotation = 0) {
+    return plane === 'xz' ? rotation : rotation + Math.PI / 2;
+  }
+
+  // Flips a block about a mirror line through its own centre, as a real Z rotation off its plane of symmetry:
+  // z' = 2*mirror - 2*axis - z. Reflecting a shape that has a symmetry plane is exactly that rotation, so the
+  // scale is never touched and body.angle (the only axis Matter reads) follows - visuals and physics stay in step.
+  applyFlip(obj, plane, rotation = 0) {
+    var axis = obj.getFlipSymmetryAxis();
+    var isLegacy = obj.rotation.x !== 0 || obj.rotation.y !== 0; // Flipped under the old encoding, kept rendering as it is
+    if (axis == null || isLegacy) {
+      // No plane of symmetry to rotate about, or an old flip already on the block: keep toggling the old X/Y flag.
+      // A turned box then needs the rest of the way to its own plane, since the flag mirrors about the world one.
+      var turn = this.isFlipMirrored(obj.rotation.x, obj.rotation.y) ? 2 * rotation : -2 * rotation;
+      if (plane === 'xz') obj.setRotation({ x: obj.rotation.x === 0 ? Math.PI : 0, y: obj.rotation.y, z: obj.rotation.z + turn });
+      else obj.setRotation({ x: obj.rotation.x, y: obj.rotation.y === 0 ? Math.PI : 0, z: obj.rotation.z + turn });
+      return;
+    }
+    var mirror = this.flipMirrorAngle(plane, rotation);
+    obj.setRotation({ x: obj.rotation.x, y: obj.rotation.y, z: 2 * mirror - 2 * axis - obj.rotation.z });
   }
 
   saveLevel() {
@@ -2838,10 +3054,12 @@ class LevelEditor {
     app.player.setPosition({ x: 0, y: 0, z: 0 });
     this.resetEditorState(true); // Every tool, mode and toggle starts fresh next session, while the page can still follow its events
     this.controlsOrbit.enabled = false;
+    this.resolveEditorState('saveAndExitLevelEditor');
     window.dispatchEvent(new CustomEvent('setPage', { detail: page }));
   }
 
   undo() {
+    var capture = this.captureMultiselectSelection(); // Its blocks are selected again once the reload rebuilt them
     if (this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain') this.confirmMultiselectTransform(); // A selected multiselection is deselected first
     var isFastBuild = ['fast-build', 'thin-build', 'draw-build'].includes(this.exclusiveAction?.name);
     if (isFastBuild && this.discardFastBuildBlock()) return; // A block still being placed is the latest addition, it isn't in history yet
@@ -2850,6 +3068,27 @@ class LevelEditor {
     this.setHoverPreviewObject(null); // The reload rebuilds blocks and groups, the next pointer move picks the hover again
     app.levelHistory.undo();
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
+    this.restoreMultiselectSelection(capture);
+  }
+
+  // Where each selected block sits in level order, to find the selection again after a history reload
+  captureMultiselectSelection() {
+    if (this.isMultiselectTransform() == false || this.exclusiveAction.purpose === 'chain') return null;
+    var meshes = app.level.children.filter(object => object.type == "Mesh");
+    var indices = this.exclusiveAction.selected.map(block => meshes.indexOf(block)).filter(index => index >= 0);
+    return indices.length === 0 ? null : { indices: indices, count: meshes.length };
+  }
+
+  // Selects the blocks captureMultiselectSelection() recorded again, grouped like any other selection
+  restoreMultiselectSelection(capture) {
+    if (capture == null) return;
+    var meshes = app.level.children.filter(object => object.type == "Mesh");
+    if (meshes.length !== capture.count) return; // The reload added or removed blocks, so the recorded places no longer hold the same ones
+    var blocks = capture.indices.map(index => meshes[index]).filter(block => block?.isCube === true && block !== app.player);
+    if (blocks.length === 0) return;
+    var selection = new Multiselection();
+    app.level.getOuterMembers(blocks).forEach(member => selection.addMember(member));
+    this.selectMultiselection(selection);
   }
 
   // Fast, thin or draw build: removes the block or stroke still being placed, false if there is none (the build keeps going either way)
@@ -2867,6 +3106,7 @@ class LevelEditor {
   }
 
   redo() {
+    var capture = this.captureMultiselectSelection(); // Its blocks are selected again once the reload rebuilt them
     if (this.isMultiselectTransform() && this.exclusiveAction.purpose !== 'chain') this.confirmMultiselectTransform(); // A selected multiselection is deselected first
     var isFastBuild = ['fast-build', 'thin-build', 'draw-build'].includes(this.exclusiveAction?.name);
     if (isFastBuild) this.discardFastBuildBlock(); // The reload would leave the build holding a block still being placed
@@ -2875,16 +3115,19 @@ class LevelEditor {
     this.setHoverPreviewObject(null); // The reload rebuilds blocks and groups, the next pointer move picks the hover again
     app.levelHistory.redo();
     window.dispatchEvent(new CustomEvent('setSelectedObject'));
+    this.restoreMultiselectSelection(capture);
   }
 
   // A playtest was paused mid-run, its moved objects go back to their start once edited
   runPaused() {
     this.pausedRunRestored = new Set();
+    this.resolveEditorState('runPaused');
   }
 
   // The paused run resumed or restarted, so nothing is left out of place by it
   runEnded() {
     this.pausedRunRestored = null;
+    this.resolveEditorState('runEnded');
   }
 
   // Puts objects a paused run moved back at their start before they're edited, so edits (and saves) never keep where the run left them
@@ -2900,9 +3143,10 @@ class LevelEditor {
   }
 
   rewind() {
-    // Full restart to a clean edit state: player at its origin, checkpoint cleared, no temp spawn override
+    // Full restart to a clean edit state: checkpoint cleared, but the "Set as start position" override stands
+    // until the level is exited, so the player (and the camera the page then puts on it) goes back to it
     this.runEnded();
-    app.level.retryLevel(false, false);
+    app.level.retryLevel(false, true);
     app.level.deselectLevel();
     app.levelEditor.detachControls();
     app.pauseLevel();
@@ -3222,7 +3466,20 @@ class LevelEditor {
 
   // Whether layers hide the block while editing
   isLayerHidden(object) {
-    return object !== app.player && isZHidden(app.level.editorLayers, object.position.z);
+    return object !== app.player && isZHidden(app.level.editorLayers, this.getLayerZ(object));
+  }
+
+  // The z layers place a block at: a stored group counts as one object, so every member follows the group's own z
+  getLayerZ(object) {
+    var group = app.level.getOuterGroup(object);
+    return (group == null ? object : this.getGroupLayerBlock(group) || object).position.z;
+  }
+
+  // The block a stored group's layer follows: the first one it holds, nested groups included
+  getGroupLayerBlock(group) {
+    var member = group.members[0];
+    while (member != null && member.isMultiselection === true) member = member.members[0];
+    return member || null;
   }
 
   // Filter of blocks hidden by layers for culling and picking, null when nothing is hidden
@@ -3442,7 +3699,7 @@ class LevelEditor {
 
     if (target) {
       this.setHoverPreviewObject(target);
-      if (target.isStoredGroup) this.placeGroupOnBox(target, this.getGroupBox(target.getBlocks()));
+      if (target.isStoredGroup) this.placeGroupOnBox(target, this.getGroupBox(target.getBlocks(), target.boxRotation || 0));
       this.attachControls(target);
     }
     // Stay attached while the cursor is over the gizmo itself, even though it's no longer over the block.
@@ -3577,6 +3834,7 @@ class LevelEditor {
   setPlaytesting(state) {
     this.isPlaytesting = state;
     if (state == false) this.cameraUnlocked = false; // Camera-unlocked play ends with the playtest
+    this.resolveEditorState('setPlaytesting:' + state);
   }
 
   setCameraUnlocked(state) {
@@ -3608,6 +3866,7 @@ class LevelEditor {
       cancel: cancel || (() => this.endExclusiveAction())
     };
     window.dispatchEvent(new CustomEvent('levelEditorActionStarted', { detail: { name, purpose: purpose || null } }));
+    this.resolveEditorState('startExclusiveAction:' + name);
     return this.exclusiveAction;
   }
 
@@ -3615,6 +3874,7 @@ class LevelEditor {
     var name = this.exclusiveAction?.name;
     this.exclusiveAction = null;
     if (name) window.dispatchEvent(new CustomEvent('levelEditorActionEnded', { detail: { name } }));
+    this.resolveEditorState('endExclusiveAction:' + name);
   }
 
   // Updates the active exclusive action's stage and announces the change
@@ -3622,6 +3882,7 @@ class LevelEditor {
     if (this.exclusiveAction == null) return;
     this.exclusiveAction.stage = stage;
     window.dispatchEvent(new CustomEvent('levelEditorActionStageChanged', { detail: { name: this.exclusiveAction.name, stage } }));
+    this.resolveEditorState('setExclusiveActionStage:' + stage);
   }
 
   // "C"/"V" keybinds: resolve whatever's currently claiming exclusiveAction; no-op when nothing is active.
@@ -3641,6 +3902,129 @@ class LevelEditor {
     else if (this.arrowMode3d) this.setArrowMode3d(false);
     else return false;
     return true;
+  }
+
+  // ============================== Editor state resolver ==============================
+  // One place decides what interactive editor state may be live right now and puts every state-dependent flag
+  // back in step with it, so a new tool inherits its teardown instead of having to remember one. Same idea as
+  // syncPivotMarker() above, applied to interaction state: called from updateRender() - which every transition
+  // already ends with, directly or through the events it dispatches - and explicitly from the transitions below.
+
+  // The authoritative inputs every interactive flag is derived from - deliberately cheap and free of DOM reads,
+  // so updateRender() can run it per pointer move (popup state stays an on-demand isEditorPopupOpen() check).
+  getEditorState() {
+    return {
+      inEditor: app.state == 'level-editor',
+      playing: app.play == true,
+      editing: this.isEditorPaused(),
+      action: this.exclusiveAction?.name || null,
+      purpose: this.exclusiveAction?.purpose || null,
+      stage: this.exclusiveAction?.stage || null,
+      settling: this.chainSettling === true,
+      dragMoveHeld: keybinds.isHeld('editorDragMove', this.keys),
+      shiftHeld: keybinds.isHeld('editorShiftModifier', this.keys)
+    };
+  }
+
+  // Which orbit-camera buttons the current state allows - the one answer the per-tool calls are measured against
+  getOrbitPolicy(state = this.getEditorState()) {
+    return {
+      interaction: this.dragMove.enabled == false && state.settling == false, // "Q" slides a block instead of moving the camera
+      left: (state.action === 'multiselect' && state.stage === 'marquee') == false, // Left draws the box select
+      right: state.action !== 'thin-build' && state.action !== 'draw-build' // Right draws the bar/stroke
+    };
+  }
+
+  // Puts the orbit handles in step with the policy, so a tool that failed to restore one heals on the next frame
+  applyOrbitPolicy(state = this.getEditorState()) {
+    var policy = this.getOrbitPolicy(state);
+    this.setOrbitInteractionEnabled(policy.interaction);
+    this.setOrbitLeftEnabled(policy.left);
+    this.setOrbitRightEnabled(policy.right);
+  }
+
+  // A gizmo drag whose controls were detached out from under it (history reload, group teardown, playtest start)
+  // never fires its own end event, so its drag-scoped state is released here instead.
+  releaseStrandedDrag() {
+    if (this.puttyDragging && this.controlsPutty.object == null) {
+      this.puttyDragging = false;
+      this.puttyPivot = null;
+      this.puttyLine = null;
+    }
+    if (this.controlsTransform.dragging !== true) this.rotationDragStart = null;
+    // A borrowed hover drag with nothing attached at all can never finish the normal way: drop the borrow without
+    // handing app.selectedObject back, since whatever detached the controls has already decided what is selected.
+    if (this.hoverDragActive && this.controlsTransform.object == null && this.controlsPutty.object == null) {
+      this.hoverDragActive = false;
+      this.hoverDragRestoreTo = null;
+    }
+  }
+
+  // Clears interactive state that cannot be true in the current editor state, then re-asserts the derived handles.
+  // Idempotent and safe at any time: every clear below is already a no-op when nothing leaked. `reason` only labels
+  // the dev-mode report. Never changes what a tool does - only where its state is decided.
+  resolveEditorState(reason = null) {
+    if (this.resolvingEditorState) return; // Its own clears dispatch events that render again
+    this.resolvingEditorState = true;
+    // finally, so a throw anywhere below can't leave the guard stuck and turn the resolver itself off for good
+    try {
+      var state = this.getEditorState();
+      this.checkEditorStateInvariants(state, reason);
+
+      // Held-key modes are derived from the keys actually down, so a missed keyup can't outlive one frame
+      if (this.dragMove.enabled && (state.inEditor == false || state.dragMoveHeld == false)) this.disableDragMove();
+      if (this.controlsPutty.lockRotation && state.shiftHeld == false) this.controlsPutty.lockRotation = false;
+
+      this.releaseStrandedDrag();
+
+      // Edit-only overlays and held-key loops stop as soon as the editor isn't editing
+      if (state.editing == false) {
+        this.hideMarquee();
+        if (this.freeNudge.active) this.stopFreeNudge();
+        if (this.cameraKeysActive) this.stopCameraKeys();
+      }
+
+      // Nothing the editor owns stays live once the level editor itself is gone
+      if (state.inEditor == false) {
+        this.clearFlipChord();
+        if (this.hoverPreviewObject != null) this.clearHoverPreview();
+      }
+
+      this.applyOrbitPolicy(state);
+    }
+    finally {
+      this.resolvingEditorState = false;
+    }
+  }
+
+  // Dev-mode only: reports interactive state that is set while the state it belongs to isn't active, naming the
+  // transition that had to clear it. import.meta.env.DEV is false in every build, so the body is dropped from
+  // production bundles, and the whole check is wrapped so a reporting mistake can never reach the player.
+  checkEditorStateInvariants(state, reason) {
+    if (import.meta.env.DEV !== true) return;
+    try {
+      var leaks = [];
+      if (this.dragMove.enabled && state.dragMoveHeld == false) leaks.push('dragMove.enabled without its key held');
+      if (this.dragMove.state == 'moving' && this.dragMove.enabled == false) leaks.push('dragMove mid-move while disabled');
+      if (this.controlsPutty.lockRotation && state.shiftHeld == false) leaks.push('controlsPutty.lockRotation without Shift held');
+      if (this.puttyDragging && this.controlsPutty.object == null) leaks.push('puttyDragging with nothing attached');
+      if (this.hoverDragActive && this.controlsTransform.object == null && this.controlsPutty.object == null) leaks.push('hoverDragActive with nothing attached');
+      if (this.marqueeVisible && state.editing == false) leaks.push('marquee drawn while not editing');
+      if (this.freeNudge.active && state.editing == false) leaks.push('arrow-key glide running while not editing');
+      if (this.cameraKeysActive && state.editing == false) leaks.push('camera keys running while not editing');
+      if (this.customPivot == null && this.pivotProxyTarget != null) leaks.push('pivot proxy without a custom pivot');
+      if (state.inEditor == false && state.action != null) leaks.push('exclusive action "' + state.action + '" outside the level editor');
+      if (state.inEditor == false && this.hoverPreviewObject != null) leaks.push('hover preview outside the level editor');
+      if (state.inEditor && state.playing && this.isPlaytesting !== true) leaks.push('playtest running without the editor playtest flag');
+      var policy = this.getOrbitPolicy(state);
+      if (this.controlsOrbit.enablePan !== policy.interaction) leaks.push('orbit interaction out of step with the active tool');
+      if ((this.controlsOrbit.mouseButtons.LEFT != null) !== policy.left) leaks.push('orbit left button out of step with the active tool');
+      if ((this.controlsOrbit.mouseButtons.RIGHT != null) !== policy.right) leaks.push('orbit right button out of step with the active tool');
+      if (leaks.length > 0) console.warn('[LevelEditor] leaked state cleared' + (reason ? ' at ' + reason : '') + ': ' + leaks.join('; '));
+    }
+    catch (error) {
+      console.warn('[LevelEditor] state invariant check failed', error);
+    }
   }
 
   // "Reset Editor State": every editor tool, mode and toggle back to how entering a level leaves them, the level and its history untouched

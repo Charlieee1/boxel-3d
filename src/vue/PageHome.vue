@@ -7,6 +7,9 @@
   import ButtonFullscreen from './ButtonFullscreen.vue';
   import MenuBackground from './MenuBackground.vue';
 
+  // Index of the "Is it Christmas yet?" message in home.messages
+  const CHRISTMAS_MESSAGE_INDEX = 1;
+
   // Initialize attributes
   const util = new Utility();
   const i18n = useI18n({ useScope: 'global' });
@@ -93,8 +96,16 @@
   }
 
   function getRandomMessageIndex() {
+    // The Christmas message always shows on Christmas Day
+    if (isChristmas()) { return CHRISTMAS_MESSAGE_INDEX; }
     const messages = Object.keys(i18n.messages.value.en.home.messages);
     return Math.floor(Math.random() * messages.length);
+  }
+
+  // Derived from the current date every call, never cached
+  function isChristmas() {
+    const now = new Date();
+    return now.getMonth() === 11 && now.getDate() === 25;
   }
 
   function getRandomMessage(index) {

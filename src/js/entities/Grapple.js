@@ -20,6 +20,11 @@ class Grapple extends Cube {
     // Prevent setting colors
   }
 
+  // Its corner box, diagonal bar and triangle all map onto themselves across the local y = x diagonal
+  getFlipSymmetryAxis() {
+    return Math.PI / 4;
+  }
+
   addShapes(options) {
     var u = (options.scaleZ / 8); // unit size
     this.shapes.addCube({ x: 0, y: 0, z: -u, scaleX: 1, scaleY: 1, scaleZ: (u * 7), color: '#0287ef' }); // Blue Box

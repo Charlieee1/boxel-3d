@@ -319,6 +319,13 @@ class Cube extends Mesh {
     return this.rotationOrigin;
   }
 
+  // Angle of this block type's own plane of symmetry in its local XY frame, used to flip it as a real Z
+  // rotation (see LevelEditor.applyFlip). null means the type has no in-plane mirror plane at all.
+  // A plain box mirrors about both local axes, so 0 and PI/2 are equally valid for it.
+  getFlipSymmetryAxis() {
+    return 0;
+  }
+
   setScale(scale = {}, updateOrigin = true) {
     if (updateOrigin == false) this.markModified();
     // Resolve null values

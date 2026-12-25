@@ -7,6 +7,8 @@ const BINARY_VERSION_CODE = 38;
 const BLOCK_CLASSES = ['cube', 'player', 'tip', 'bounce', 'checkpoint', 'spike', 'shrink', 'grow', 'resize', 'direction', 'gravity', 'grapple', 'finish', 'reset', 'control', 'power', 'teleport'];
 const CLASS_GROUP = 255; // A stored group, its children follow
 const CLASS_NAMED = 254; // A class this build doesn't know, its name follows as a string
+const CLASS_GROUP_ROTATED = 253; // A stored group left rotated, its box rotation follows, then its children
+// Older builds read 253 as a block class instead, so BINARY_VERSION_CODE must be raised before files using it ship
 
 // Level properties in file order, each with the type it is stored as
 const PROPERTY_FIELDS = [
@@ -163,7 +165,12 @@ function writeChildren(writer, children) {
 
 function writeChild(writer, child) {
   if (child != null && child.class === 'group') {
-    writer.byte(CLASS_GROUP);
+    // An unrotated group keeps the plain marker, so files without one stay byte-for-byte what they always were
+    if (child.boxRotation) {
+      writer.byte(CLASS_GROUP_ROTATED);
+      writer.number(child.boxRotation);
+    }
+    else writer.byte(CLASS_GROUP);
     writeChildren(writer, child.children);
     return;
   }
@@ -303,7 +310,12 @@ function readChildren(reader) {
 
 function readChild(reader) {
   var id = reader.byte();
-  if (id === CLASS_GROUP) return { class: 'group', children: readChildren(reader) };
+  if (id === CLASS_GROUP || id === CLASS_GROUP_ROTATED) {
+    var boxRotation = id === CLASS_GROUP_ROTATED ? reader.number() : 0; // Before the children, the order it was written in
+    var group = { class: 'group', children: readChildren(reader) };
+    if (boxRotation) group.boxRotation = boxRotation; // Groups without one read back exactly as they always did
+    return group;
+  }
 
   var child = { class: id === CLASS_NAMED ? reader.string() : BLOCK_CLASSES[id] };
   ['position', 'scale', 'rotation'].forEach(function(key) {

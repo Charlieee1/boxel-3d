@@ -1,4 +1,5 @@
 // Converts a level saved by this build into the original (vanilla) game's level format - see "Level Editor Guide.md" section 9
+import { flattenLevelChildren } from './Level.js';
 
 // Every key a vanilla block understands, in the order vanilla's own export writes them
 const VANILLA_BLOCK_KEYS = ['class', 'position', 'scale', 'rotation', 'isStatic', 'text', 'friction', 'color'];
@@ -9,15 +10,13 @@ function hasKeptCoordinate(child) {
   return child.text.split(',').slice(0, 2).some(part => part.trim() === '#');
 }
 
-// Reasons this level can't become a vanilla level, as readable lines (empty = it can)
+// Reasons this level can't become a vanilla level, as readable lines (empty = it can) - stored groups are collapsed, not blocked
 function getVanillaBlockers(levelData) {
-  var groups = 0;
   var kept = 0;
   var visit = function(children) {
     (children || []).forEach(function(child) {
       if (child == null) return;
       if (child.class === 'group') {
-        groups++;
         visit(child.children);
         return;
       }
@@ -27,7 +26,6 @@ function getVanillaBlockers(levelData) {
   visit(levelData != null ? levelData.children : []);
 
   var blockers = [];
-  if (groups > 0) blockers.push(groups + (groups == 1 ? ' object group' : ' object groups') + ' - the vanilla game cannot load a level containing groups');
   if (kept > 0) blockers.push(kept + (kept == 1 ? ' Teleport block keeps' : ' Teleport blocks keep') + ' a coordinate ("#") - the vanilla game has no such destination');
   return blockers;
 }
@@ -59,7 +57,9 @@ function convertToVanilla(levelData) {
   ['theme', 'description', 'zoom'].forEach(function(key) {
     if (properties[key] != null) vanillaLevel[key] = properties[key];
   });
-  vanillaLevel.children = (levelData.children || []).filter(child => child != null).map(toVanillaChild);
+  // Stored groups collapse into their blocks in level order, the way gameplay loads them
+  var children = flattenLevelChildren((levelData.children || []).filter(child => child != null));
+  vanillaLevel.children = children.filter(child => child != null).map(toVanillaChild);
   return vanillaLevel;
 }
 

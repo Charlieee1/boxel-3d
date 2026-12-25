@@ -71,6 +71,11 @@ class Direction extends Cube {
     return json;
   }
 
+  // The arrow extrusion points along local +X and is symmetric about it - the axis its push force follows too
+  getFlipSymmetryAxis() {
+    return 0;
+  }
+
   addShapes(options) {
     var u = (options.scaleZ * 0.2); // unit size
     this.shapes.addCube({ x: 0, y: 0, z: -(u * 0.5), scaleX: 1, scaleY: 1, scaleZ: (u * 4), color: '#0287ef' }); // Blue Box

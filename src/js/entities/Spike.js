@@ -22,6 +22,11 @@ class Spike extends Cube {
     this.setColors(options.color);
   }
 
+  // The cones point along local +Y (and the kill sensor sits on that side), so it only mirrors about that axis
+  getFlipSymmetryAxis() {
+    return Math.PI / 2;
+  }
+
   addShapes(options) {
     var u = (options.scaleZ * 0.25); // unit size
     this.shapes.addCone({ x: -(u * 1), y: (u * 0), z: (u * 1), scaleX: (u * 2), scaleY: (u * 4) });

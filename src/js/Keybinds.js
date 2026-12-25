@@ -17,7 +17,7 @@ export const KEYBIND_ACTIONS = [
   { id: 'menuPrevious', section: 'menu', label: 'Previous', defaults: ['KeyA', 'ArrowLeft'] },
   { id: 'menuNext', section: 'menu', label: 'Next', defaults: ['KeyD', 'ArrowRight'] },
 
-  // Level editor (`palette` lists it in the "P" command palette with `description` as its hover text, `shorthand` is an exact palette search that ranks it first)
+  // Level editor (`palette` lists it in the "P" command palette with `description` as its hover text, `shorthand` is an exact palette search, or a list of them, that ranks it first)
   { id: 'editorExit', section: 'editor', label: 'Exit Level Editor', defaults: ['Escape', 'KeyE'] },
   { id: 'editorSave', section: 'editor', label: 'Save Level', defaults: ['Ctrl+KeyS', null] },
   { id: 'editorUndo', section: 'editor', label: 'Undo', defaults: ['Ctrl+KeyZ', null] },
@@ -76,7 +76,7 @@ export const KEYBIND_ACTIONS = [
   { id: 'editorToggleArrowFineControl', section: 'editor', label: 'Toggle Arrow Keys Fine Control', defaults: [null, null], palette: true, description: 'Arrow keys step 1 unit (1°) instead of following the snap', shorthand: 'afc' },
   { id: 'editorToggleGrid', section: 'editor', label: 'Toggle Grid', defaults: [null, null], palette: true, description: 'Show or hide the visual grid', shorthand: 'tgd' },
   { id: 'editorToggleDebugMode', section: 'editor', label: 'Toggle Debug Mode', defaults: [null, null], palette: true, description: 'Show or hide hitboxes (runs stop counting as verified)', shorthand: 'tdm' },
-  { id: 'editorSetSnap', section: 'editor', label: 'Set Editor Snap', defaults: [null, null], palette: true, description: 'Type an exact snap size for the editor', shorthand: 'ses' },
+  { id: 'editorSetSnap', section: 'editor', label: 'Set Editor Snap', defaults: [null, null], palette: true, description: 'Type an exact snap size for the editor', shorthand: ['ses', 'snap'] }, // "snap" finds this before "Cycle Snap Mode"
   { id: 'editorManageLayers', section: 'editor', label: 'Manage Layers', defaults: [null, null], palette: true, description: 'Show or hide blocks by Z range', shorthand: 'ml' },
   { id: 'editorToggleTeleportVisualizer', section: 'editor', label: 'Toggle Teleport Block Visualizer', defaults: [null, null], palette: true, description: 'Show or hide lines from teleport blocks to their destinations, while editing only', shorthand: 'ttv' },
   { id: 'editorTogglePlayerRoute', section: 'editor', label: 'Toggle Player Route', defaults: [null, null], palette: true, description: 'Draw a thin line through the player\'s position on every physics tick of the current attempt', shorthand: 'tpr' },

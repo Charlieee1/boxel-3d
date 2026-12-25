@@ -13,6 +13,7 @@ class Multiselection extends Object3D {
     super();
     this.isMultiselection = true;
     this.isStoredGroup = isStoredGroup; // A group kept in the level (Ctrl+G), not just the current selection
+    this.boxRotation = 0; // Radians about z its selection box is remembered at, kept in the level file for stored groups
     this.members = []; // Its children (Three's children only hold its outline)
     this.parentGroup = null; // The stored group holding this one, stored groups also set it on their blocks
     this.outline = null; // Solid white edges of its box, made on first show

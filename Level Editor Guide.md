@@ -88,6 +88,7 @@ Select a block → pick a tool → drag the gizmo.
 - **Repeat a duplication:** hold **Shift** (either one) and drag a block with the Move gizmo → a copy is left behind at the start point. Then press **D** → another copy appears at that same offset. Repeat as needed: every **D** keeps stepping by the same offset, because selecting the new copy doesn't forget it. The offset goes back to one block above (16 units up) when you select or deselect a block yourself: clicking a block, clicking a grouped block, clicking off, or deselecting with the keybind.
 - **Copy colour:** select block A → **Shift+click** block B → B gets A's colour, opacity and death-block setting. Only a real click copies: Shift is also a drag modifier (putty angle lock, duplicate-while-dragging), so letting go over another block at the end of a gizmo drag, a putty drag or a camera drag copies nothing.
 - **Flip:** press **B** → overlay shows *Flip (Pending)* → press **B** (flip vertical: upside down) or **N** (flip horizontal: mirrored left-right). Any other key cancels the flip.
+  - A flip turns the block for real, so its **effect** flips with its picture: a flipped Direction block pushes the way its arrow now points, a Gravity block pulls the way it now faces, and an upside-down Spike kills on the side its spikes are on. Sizes never change. (Power blocks are the exception — their bolt has no mirror image, so they only flip visually, which changes nothing about what they do.)
 - **Intangible:** **K** → turns **Intangible** on/off for the selected block (section 9).
 - **Exact position:** with a block selected, type `X, Y, Z` into the coordinates box → Enter.
 
@@ -104,7 +105,9 @@ The lock for single blocks is one editor-wide setting: it stays the same across 
 3. Click anywhere (a left click that doesn't drag — pan or orbit the camera as much as you like first, the pivot stays armed and nothing is placed) → an orange marker appears there, snapped the same way block placement is: on grid snap it lands on the grid at your snap size, on Vertex, Centre or Vertex-Edge snap it jumps to the nearest block vertex, end-centre or edge point in range (and otherwise stays exactly where you clicked).
 4. Press **R** and rotate → the selection spins around the marker.
 
-The pivot stays for further rotations. It's removed when you leave Rotate for another tool, when you deselect, select another block, or finish a move/scale/putty drag with the mouse (arrow keys keep it). The marker is hidden while a playtest is running, since playing deselects everything, and comes back when you pause or stop.
+The pivot stays for further rotations. It's removed when you leave Rotate for another tool, when you deselect, select another block, or finish a move/scale/putty drag with the mouse (arrow keys keep it), and when the block you placed it on is deleted — so an undo that rebuilds that block clears the pivot too. The marker is hidden while a playtest is running, since playing deselects everything, and comes back when you pause or stop.
+
+With a multiselection selected, **.** works the same way, and the whole selection box re-centres on the marker: the selection then rotates, and also scales and moves, relative to the marker for the rest of that transform. Placing it closes off the edits made so far as their own undo step.
 
 ### Arrow keys
 Select a block (or a multiselection, or hover a block with Hover Preview on) → pick a tool → press **←/→/↑/↓** → the block is edited with that tool, one step per press. Holding the key repeats the step.
@@ -177,9 +180,11 @@ Autosave can be turned on in **Settings → Level Editor → Autosave**.
 |---|---|
 | **Play** (▶) | Starts the level. If the run was paused, it continues where it stopped. Clicking it while the run is already playing does nothing, so a stray click can't throw the run away: use **Restart** (⏪) to start over |
 | **Pause** (⏸), or **Esc** / **E** while playing | Freezes the run and gives back the editor tools; camera moves to the player |
-| **Restart** (⏪) | Everything goes back to its start position, checkpoint cleared, run paused; the next **Play** starts fresh |
+| **Restart** (⏪) | Everything goes back to its start position, checkpoint cleared, run paused; the next **Play** starts fresh. A checkpoint set as the start position (below) stays set, so the player goes back to it and the camera follows |
 
 While playing: **A/D** or arrows move, **Space/W/↑/Enter** jump, **R** restarts the run, **C** respawns at your last checkpoint.
+
+The editor's mouse tools are inert while a run is playing: an armed build tool, Cut Out, Chain stage or pivot placement doesn't act on a gameplay click, and doesn't swallow it either, so the grapple and the rest of the controls keep working. The mode is still waiting where you left it when you pause. **Q** drag-move is the exception and still drags blocks mid-run.
 
 The palette command *Play Without Camera Lock* starts the same run but keeps the editor camera and ignores the mouse (section 6).
 
@@ -190,7 +195,7 @@ While paused, the first time you select, hover-preview (Hover Preview on), grab 
 2. Click its **Set as start position** button (play icon).
 3. Press **Play** → you spawn at that checkpoint. **R** while playing also respawns you there.
 
-This is never saved with the level. It's cleared when you leave the level.
+This is never saved with the level. It survives **Restart** (⏪) as well, so every run starts there until you leave the level, which clears it.
 
 ---
 
@@ -204,7 +209,7 @@ Only one of these can be active at a time. The top-right overlay shows which one
 3. **↑ / ↓** → move the highlight. **Enter** (or click) → run the highlighted command. **Esc** or clicking outside → close.
 4. Hover a command → a short description of what it does appears.
 
-Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Manage Layers, Arrow Keys Fine Control, Grid, Debug Mode, Teleport Block Visualizer, Player Route, Reset Editor State and Play Without Camera Lock have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
+Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Set Editor Snap, Manage Layers, Arrow Keys Fine Control, Grid, Debug Mode, Teleport Block Visualizer, Player Route, Reset Editor State and Play Without Camera Lock have no key of their own, so they're run from the palette. The palette also lists the other press-once editing keys except the basics (tools, undo/redo, confirm/cancel, delete, save, exit): e.g. Duplicate, Toggle Intangibility, Flip Horizontal, Reset Camera. Running one does exactly what its key does. Held keys (**A**, **Q**, **Shift**) aren't listed. Commands that switch something on and off start with *Toggle*.
 
 *Toggle Arrow Keys Fine Control*, *Toggle Grid* and *Toggle Debug Mode* flip and save the matching setting (**Arrow Keys Fine Control**, **Show Grid**, **Debug Mode**), same as its Settings checkbox. Debug Mode shows/hides hitboxes straight away, and while it's on, runs don't count as verified.
 
@@ -215,6 +220,8 @@ Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Manage Layers
 *Reset Editor State* puts the editor back to how entering the level leaves it, without touching the level itself. It cancels whatever mode is running (Fast/Thin/Draw Build, Chain, Cut Out, the block-type picker), though a selected multiselection is confirmed rather than undone, so group edits are kept. It then clears a pending flip, held keys, **Q** drag-move, Force Build, Hover Preview, 3D Arrow Keys, the Erase tool, the putty arrow end and axis, snap (back to Off) and the scale lock (back to Unlocked), deselects everything with its gizmo, custom pivot and duplicate offset, and sets **Current Z** back to 0, the block type back to Cube and the tool back to Move. Hitboxes and the teleport lines go back to what their settings say, and the player route goes back to off. Your saved **Settings → Level Editor** values (snap size and the rest), the camera, the level's blocks and properties, and the undo history are all left alone, so an unwanted reset can't be undone but costs nothing either. It does nothing while a run is playing or a popup is open. Leaving the level editor runs the same reset, so every tool, mode and toggle (snap included) starts fresh the next time you open a level.
 
 *Play Without Camera Lock* starts a playtest exactly like **Play** (section 5) — same physics, same temporary start position — with two differences: the camera stays exactly where you left it instead of locking onto the player, and the mouse does nothing for gameplay. The view isn't recentred, the zoom isn't reset, a gravity block doesn't roll it, and orbiting stays on, so you can keep moving the camera around while the run plays. Everything is keyboard-only: cube and platformer play as normal from the keys, and the player still turns into a spider where the level says so, but its grapple never fires because clicking no longer reaches the player. A run played this way never counts as verified. The unlocked camera lasts for that run only: pausing or restarting ends it, and the next **Play** locks the camera onto the player again.
+
+*Set Editor Snap* opens a popup to type an exact **Editor Snap** size (0 is free placement), saved like the Settings box. The textbox is focused with its value selected as soon as the popup opens, so you can type straight over it, and **Enter** confirms.
 
 **Fast searches:** typing one of these exactly always puts its command at the top:
 
@@ -229,6 +236,7 @@ Fast Build, Thin Build, Draw Build, Chain, Cut Out, Hover Preview, Manage Layers
 | `ml` | Manage Layers |
 | `pwc` | Play Without Camera Lock |
 | `res` | Reset Editor State |
+| `ses` / `snap` | Set Editor Snap |
 | `tdm` | Toggle Debug Mode |
 | `tgd` | Toggle Grid |
 | `tn` | Toggle Fast Build: Thin |
@@ -252,7 +260,7 @@ Edits several blocks as one.
    - **K**: turns **Intangible** on for every block in it, or off if every block already has it.
    - Left toolbar **Color**, **Opacity** and **Death Block**: apply to every block in it.
    - **Shift+click** any block: copies its colour onto every block in it.
-   - **B,B** / **B,N**: flips it.
+   - **B,B** / **B,N**: flips it, mirroring across the selection box's own planes, so a rotated box (a rotated stored group) flips along the way it stands rather than along the world's axes. Each block in it flips the same way a single block does, effects included (section 3).
    - **X**: deletes every block in it immediately.
 5. Deselect it → the multiselection ends. Its blocks go back to being normal blocks, keeping their new positions, sizes, rotations and other edits, and all its edits since you selected it become a single undo step. To deselect, click empty space, click a block outside it, or press **Shift+N** or **C**.
    Or **V** → cancels instead: everything changed since it was selected goes back, including blocks added or removed with Ctrl+click.
@@ -292,7 +300,9 @@ Groups are saved in the level file and come back when it's opened in the editor.
 - **Erase** (Erase tool, right-click) on a grouped block erases its whole outermost group.
 - **D** on a selection containing groups copies the grouping. Changing a grouped block's type, or cutting it out, keeps the block/pieces in the group. Undo/redo restores groups.
 - **Hover Preview** attaches to groups: hovering a grouped block shows the gizmo on its whole outermost group, with the group's outlines, if no other editor action or multiselection is active. Dragging the gizmo or pressing an arrow key selects that group as the multiselection, and it stays selected afterwards like a click.
-- Groups are editor-only: played from the normal level picker, they're flattened into individual blocks. In the level file they're nested `{ "class": "group", "children": [...] }` entries inside `children`, listed at the position of the group's first block.
+- **A group remembers its rotation:** rotating a selected stored group is kept on the group, so selecting it again gives a tight box standing the way you left it instead of an axis-aligned one, and its gizmo, flips and scaling follow that box. Grouping blocks that were rotated loose (**Ctrl+G** on a rotated multiselection) still gives an axis-aligned box, because at that point the rotation sits in the individual blocks, not in the group.
+- Groups are editor-only: played from the normal level picker, they're flattened into individual blocks. In the level file they're nested `{ "class": "group", "children": [...] }` entries inside `children`, listed at the position of the group's first block; a rotated one also stores its `boxRotation` (in radians). Both are kept in `.bxl` files too.
+- **Layers:** a stored group sits in one layer as a whole (section 6) — every block in it follows the group's own Z, so no part of a group is ever hidden on its own.
 
 **Hover Preview** (section 7) still works during Box Select: hovering a block shows its normal gizmo, and pressing on that gizmo edits the block instead of starting a box. Arrow keys edit the hovered block. The hover gizmo is dropped when a multiselection is selected or Multiselect ends, and Hover Preview stays off while a multiselection is selected.
 
@@ -330,12 +340,14 @@ With **Centre Snap** on, Thin and Draw Build place strips by their end-centres, 
 
 ### Chain (palette)
 Makes a row of blocks sag into a hanging shape (like a rope bridge), then freezes it.
-1. Line blocks up end to end (use **Centre Snap**, below), or lay them with Thin/Draw Build in Centre Snap.
+1. Line blocks up end to end, overlapping so their end-centres sit on each other (use **Centre Snap**, below) — or lay them with Thin/Draw Build in Centre Snap, which does it for you.
 2. **P** → *Chain* → drag a box around the blocks.
 3. Release → *Mark Anchors*: the boxed blocks keep their faint white outlines. Click a block to toggle it as an **anchor** (stays fixed); anchors turn white (cyan if the block is already white), the other blocks keep their own colour. **Ctrl+click** a block to add it to or remove it from the chain.
 4. **C** (needs 2+ blocks) → *Loading…* → the blocks settle under gravity and are frozen in place as normal static blocks. Or **V** → cancels.
 
-Only blocks whose ends touch exactly are linked. Tilted blocks (X/Y rotation) can't be linked.
+Two blocks are linked only when their ends meet *exactly*: an end-centre of one sitting on an end-centre of the other. An end-centre is half the block's width in from the end face, so a linked pair overlaps by one full width, with their end caps on top of each other — **Centre Snap** lines this up for you, and Thin/Draw Build in Centre Snap lays whole runs of blocks like it. Blocks merely butted together face to face are one width apart at their end-centres, so they don't link. A block needs real end-centres to link at all, which means being more than twice as long as it is wide; a squarish block (a cube, a 1×2 bar) falls back to its own centre, so in practice it can't be chained — stretch it past twice its width first.
+
+Blocks away from Z = 0 and tilted blocks (X/Y rotation) can't be linked. If nothing in the selection links at all, the chain is abandoned: a popup says so and the level is left exactly as it was, with no undo step to take back.
 
 ### Cut Out (palette)
 1. Select the block to cut.
@@ -354,6 +366,7 @@ Hides ranges of Z so you can work on the blocks behind them. No default key, but
 4. A button at the top right of the menu reads **Show All** and makes every layer visible; once all layers are visible it reads **Hide All** and hides every layer. It only appears when there is at least one layer.
 
 - A block is hidden only when at least one layer contains its Z and every layer containing it is hidden. Blocks in no layer are always shown. The player is never hidden.
+- A stored group counts as one object: every block in it is placed by the group's own Z (the first block it holds), so a group is shown or hidden as a whole.
 - Hiding only applies while editing, never during playtests or gameplay.
 - Hidden blocks can't be clicked, hover-previewed or marquee-selected. A selected block stays drawn until it's deselected.
 - Moving a block with the move gizmo snaps its Z to the nearest visible Z, ignoring the snap size. That is a range's exclusive end exactly, or the nearest whole number just past an inclusive end. Arrow keys moving along Z (3D arrow mode) skip past hidden ranges in the direction of the move, landing the same way (not on the snap grid).
@@ -377,7 +390,7 @@ These stay on until pressed (or run) again, and work alongside everything else.
 | **Tab** | *3D Arrow Keys* | Arrow keys edit in 3D (section 3). Turns off when nothing is selected |
 | **,** | *Vertex Snap* / *Centre Snap* / *Vertex-Edge Snap* | Cycles Off → Vertex Snap → Centre Snap → Vertex-Edge Snap → Off. Placed and dragged blocks snap to other blocks' corners (Vertex), end-centres (Centre) or edges (Vertex-Edge) instead of the grid |
 
-**Snapping a multiselection:** a selected multiselection snaps too, on all three transforms, matching its members' corners (or end-centres, or corners onto edges) against blocks outside the selection. Group rotation turns around the selection box's centre; the custom pivot applies to single blocks only.
+**Snapping a multiselection:** a selected multiselection snaps too, on all three transforms, matching its members' corners (or end-centres, or corners onto edges) against blocks outside the selection. Group rotation turns around the selection box's centre, or around the custom pivot (section 3) if one is set.
 
 **Snapping while rotating:** with Vertex, Centre or Vertex-Edge snap on, dragging the Rotate gizmo's X, Y or Z ring turns the block freely and snaps it on as soon as an alignment comes within reach — the same angle the grid mode would have stepped by (15 degrees at Editor Snap 8). An alignment is an angle at which one of the block's corners (or end-centres, or a corner on another block's edge) lands on a target, so only targets sitting about as far from the centre of the turn as the corner is can be reached — how far away the other block is doesn't matter otherwise. The angle the drag started from never pulls the block back, so it is never stuck. This works for a single block, around a custom pivot (the block keeps orbiting the marker), and for a multiselection turning around its box centre. The free screen-space ring and arrow-key rotation don't snap.
 
@@ -387,9 +400,9 @@ These stay on until pressed (or run) again, and work alongside everything else.
 
 **Putty in Centre Snap:** dragging one end point snaps that end's end-centre (half the block's width in from the end point) to other blocks' end-centres, the same points Chain links, so the end point itself lands half a width past the matched point. The other end's end-centre stays exactly where it was (its end point swings around it), so a chain joint there stays linked; this also applies to moving an end point with the arrow keys. Dragging the whole line already matches end-centres. Putty along Z and Vertex Snap work as before.
 
-A squarish block (no more than twice as long as it is wide) has no separate end-centres of its own, so its putty end-centre, half a width in from the end point, isn't the same point Chain would use. Stretch it past twice its width before lining it up for a chain.
+A squarish block (no more than twice as long as it is wide) has no separate end-centres of its own, so its putty end-centre, half a width in from the end point, isn't the same point Chain would use — and Chain can't link it at all. Stretch it past twice its width before lining it up with end-centres.
 
-**Vertex-Edge Snap:** corners snap onto other blocks' *edges*, not just their corners — the nearest point anywhere along one of a block's 12 edges, so a block can sit part-way along another's edge. A corner is simply the end of an edge, so corner-to-corner snapping still happens whenever a corner is the nearest point; it gets no preference, and a nearer mid-edge point wins. Edges follow rotated blocks. The custom rotation pivot (section 3) counts as one more corner to snap to in this mode, so you can place the orange marker and then line blocks up on it.
+**Vertex-Edge Snap:** corners snap onto other blocks' *edges*, not just their corners — the nearest point anywhere along one of a block's 12 edges, so a block can sit part-way along another's edge. It also works the other way round: one of the moving block's own edges snaps onto another block's corner, so a long block can be laid across a corner without a corner of its own being near one. A corner is simply the end of an edge, so corner-to-corner snapping still happens whenever a corner is the nearest point; it gets no preference, and a nearer mid-edge point wins. Both directions apply to a multiselection's members too. Edges follow rotated blocks. The custom rotation pivot (section 3) counts as one more corner to snap to in this mode, so you can place the orange marker and then line blocks up on it.
 
 **Snapping never leaves the axis you're dragging on:** when a drag can only move along some axes — a single-axis move arrow (X, Y or Z), one of the move gizmo's flat plane handles, or Putty with **Shift** held, which keeps the angle — snapping only changes what that drag could change itself. The other coordinates stay exactly where they were, and the nearest snap point is picked by how far away it is along the axes you can actually move on, so a corner that's only close in the direction you've locked out is ignored. A Shift-held putty end stays on its line, and because it can only travel along that line, how far the snap point sits off the line doesn't count against it — the end slides to where the line meets, or passes closest to, that corner, end-centre or edge.
 
@@ -446,6 +459,7 @@ Sets exact values. Each change applies immediately and is its own undo step. Row
 | Static | Same as Pin |
 | Friction | Textbox that accepts any real number (not limited to the toolbar slider's range). **Enter** or clicking away applies it; an invalid entry puts the current value back. Disabled while static |
 | Platformer Friction | Control only. Textbox that accepts any real number (default 0). **Enter** or clicking away applies it; an invalid entry puts the current value back. Works while static too. 0 is normal control movement. Higher values slow the player down when they stop pressing toward their movement or press the opposite way, but never push them backwards. Works in the air too. The player gets the value of the last Control block touched |
+| Opacity | Textbox for the same value as the toolbar's Opacity slider, 0 (invisible) to 1 (solid) |
 | Speed Cap | Direction only. Textbox that accepts any real number (default 4, the player's normal top speed). **Enter** or clicking away applies it; an invalid entry puts the current value back. The block's push stops while the player is moving faster than this; 0 means it never pushes |
 | Force Multiplier | Direction only. Textbox that accepts any real number (default 1). **Enter** or clicking away applies it; an invalid entry puts the current value back. Scales the push; negative values push the opposite way |
 | Gravity Strength | Gravity only. Textbox that accepts any real number (default 1). **Enter** or clicking away applies it; an invalid entry puts the current value back. Touching the block sets gravity's direction (as before) and its strength to the level's Gravity (Level Properties) times this value; anything that resets gravity's direction (retry, death, Reset blocks with gravity reset) also puts the strength back to the level's Gravity. 0 means no gravity, negative values pull the opposite way |
@@ -485,14 +499,13 @@ Chain (section 6) is safe: it bakes its result into ordinary positions and scale
 
 ### Exporting for the vanilla game
 
-The Level Manager's row menu (the three dots beside a level) has **Export (vanilla)**, which writes the level in the format above: `theme`, `description` and `zoom` move to the top level, every other level property is dropped, and each block keeps only `class`, `position`, `scale`, `rotation`, `isStatic`, `text`, `friction` and `color`. A Teleport block's third coordinate is dropped so vanilla reads a plain `x,y`.
+The Level Manager's row menu (the three dots beside a level) has **Export (vanilla)**, which writes the level in the format above as `name.json`: `theme`, `description` and `zoom` move to the top level, every other level property is dropped, and each block keeps only `class`, `position`, `scale`, `rotation`, `isStatic`, `text`, `friction` and `color`. Object groups are flattened into their blocks, in level order, the way gameplay loads them, so a grouped level exports fine. A Teleport block's third coordinate is dropped so vanilla reads a plain `x,y`.
 
 The same menu also has **Play**, **Export** (this build's own JSON, the format described above) and **Export (compressed)**, a binary `.bxl` file holding exactly the same data in a fraction of the size (see `versioning.md` for its header). The Level Manager's upload button and drag-and-drop accept all three: this build's JSON, a vanilla level file, and `.bxl`, recognised from the file's contents rather than its name.
 
-Two things in the table can't be converted at all, so the export is **blocked** with a warning naming them instead of writing a broken file:
+One thing in the table can't be converted at all, so the export is **blocked** with a warning naming it instead of writing a broken file:
 
-- **Object groups** - vanilla fails to load a level that contains one.
-- **A Teleport block with a `#` coordinate** - `#` means "keep whatever the teleported block's own coordinate is", which vanilla has no way to express; written out as a number it would send the block to nowhere.
+- **A Teleport block with a `#` coordinate** - `#` means "keep whatever the teleported block's own coordinate is", which vanilla has no way to express; written out as a number it would send the block to nowhere. A teleport inside a group blocks the export too.
 
 Everything else on the list is simply dropped: the exported level loads in vanilla, just without those features.
 
